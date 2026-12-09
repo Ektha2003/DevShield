@@ -10,6 +10,7 @@ internal sealed class DependencyEdgeConfiguration : IEntityTypeConfiguration<Dep
     public void Configure(EntityTypeBuilder<DependencyEdge> builder)
     {
         ConfigureEntity(builder, "dependency_edges");
+        builder.Property(item => item.EvidenceKind).HasMaxLength(20);
         builder.HasOne<Workspace>().WithMany()
             .HasForeignKey(item => item.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Repository>().WithMany()

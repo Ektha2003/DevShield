@@ -10,6 +10,8 @@ internal sealed class DependencyNodeConfiguration : IEntityTypeConfiguration<Dep
     public void Configure(EntityTypeBuilder<DependencyNode> builder)
     {
         ConfigureEntity(builder, "dependency_nodes");
+        builder.Property(item => item.Label).HasMaxLength(600);
+        builder.Property(item => item.Path).HasMaxLength(1000);
         builder.HasOne<Workspace>().WithMany()
             .HasForeignKey(item => item.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Repository>().WithMany()

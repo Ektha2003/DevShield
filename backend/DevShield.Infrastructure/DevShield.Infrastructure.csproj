@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DevShield.Application\DevShield.Application.csproj" />
+    <ProjectReference Include="..\DevShield.Analysis\DevShield.Analysis.csproj" />
   </ItemGroup>
 
   <ItemGroup>

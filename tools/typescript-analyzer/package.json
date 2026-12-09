@@ -1,0 +1,8 @@
+{
+  "name": "devshield-typescript-analyzer",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "dependencies": { "typescript": "5.9.3" }
+}

@@ -1,0 +1,5 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Scanner fixture", "version": "1.0" },
+  "paths": { "/api/orders": { "post": { "responses": { "201": { "description": "Created" } } } } }
+}

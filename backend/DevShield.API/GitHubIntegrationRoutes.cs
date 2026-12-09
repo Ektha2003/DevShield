@@ -15,11 +15,12 @@ internal static class GitHubIntegrationRoutes
     public static void AddGitHubIntegration(this IServiceCollection services)
     {
         services.AddMemoryCache();
-        services.AddSingleton<IGitHubGateway, GitHubGateway>();
+        services.AddSingleton<GitHubGateway>();
+        services.AddSingleton<IGitHubGateway>(provider => provider.GetRequiredService<GitHubGateway>());
         services.AddHttpClient(GitHubGateway.ClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(15);
-            client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+            client.MaxResponseContentBufferSize = 9 * 1024 * 1024;
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RemoveAllLoggers();
         services.AddScoped<IGitHubSessionStore, GitHubSessionStore>();

@@ -119,6 +119,10 @@ public sealed class GitHubFlowTests
         var repo = (await connected.Content.ReadFromJsonAsync<RepositorySummary>(ResponseJson))!;
         Assert.Equal(HttpStatusCode.NotFound,
             (await client.GetAsync($"{Prefix}/repositories/{repo.Id}?workspaceId={Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await client.GetAsync($"{Prefix}/repositories/{repo.Id}/scans?workspaceId={workspace}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.GetAsync($"{Prefix}/repositories/{repo.Id}/dependencies?workspaceId={Guid.NewGuid()}")).StatusCode);
 
         const string pr = """{"action":"opened","number":1,"installation":{"id":201},"repository":{"id":301}}""";
         var delivery = Guid.NewGuid();

@@ -9,6 +9,7 @@ var connectionString = builder.Configuration.GetConnectionString("DevShield");
 builder.Services.AddDevShieldPersistence(connectionString);
 builder.Services.AddDevShieldApi(builder.Configuration);
 builder.Services.AddGitHubIntegration();
+builder.Services.AddRepositoryScanning(builder.Configuration);
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 if (command is null)
 {
@@ -61,10 +62,13 @@ app.UseRateLimiter();
 app.UseAuthorization();
 app.MapDevShieldApi();
 app.MapGitHubIntegration();
+app.MapRepositoryScanning();
 if (app.Configuration.GetValue<bool>("Hangfire:Enabled"))
 {
     app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<GitHubDeliveryJob>(
         GitHubDeliveryJob.JobId, job => job.DrainAsync(CancellationToken.None), Cron.Minutely);
+    app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<RepositoryScanJob>(
+        RepositoryScanJob.JobId, job => job.DrainAsync(CancellationToken.None), Cron.Minutely);
 }
 await app.RunAsync();
 

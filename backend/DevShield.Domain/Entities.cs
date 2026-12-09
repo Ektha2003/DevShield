@@ -85,6 +85,17 @@ public sealed class RepositoryScan : RepositoryEntity
     public DateTimeOffset? StartedAtUtc { get; set; }
     public DateTimeOffset? FinishedAtUtc { get; set; }
     public string? CoverageJson { get; set; }
+    public string? DefaultBranch { get; init; }
+    public string? TreeSha { get; init; }
+    public string? RepositoryOwner { get; init; }
+    public string? RepositoryName { get; init; }
+    public long RepositorySizeKiB { get; init; }
+    public Guid? RequestedByUserId { get; set; }
+    public Guid? LeaseId { get; set; }
+    public DateTimeOffset? LeaseUntilUtc { get; set; }
+    public DateTimeOffset? RetryAtUtc { get; set; }
+    public int Attempts { get; set; }
+    public int Progress { get; set; }
 }
 
 public sealed class Branch : RepositoryEntity
@@ -143,6 +154,8 @@ public sealed class CodeSymbol : RepositoryEntity
     public required string Path { get; init; }
     public required string Kind { get; init; }
     public int StartLine { get; set; }
+    public string? Name { get; init; }
+    public string? EvidenceKind { get; init; }
 }
 
 public sealed class DependencyNode : RepositoryEntity
@@ -151,6 +164,8 @@ public sealed class DependencyNode : RepositoryEntity
     public Guid? CodeSymbolId { get; set; }
     public required string NodeKey { get; init; }
     public required string Kind { get; init; }
+    public string? Label { get; init; }
+    public string? Path { get; init; }
 }
 
 public sealed class DependencyEdge : RepositoryEntity
@@ -159,6 +174,7 @@ public sealed class DependencyEdge : RepositoryEntity
     public Guid SourceNodeId { get; init; }
     public Guid TargetNodeId { get; init; }
     public required string Kind { get; init; }
+    public string? EvidenceKind { get; init; }
 }
 
 public sealed class ApiContract : RepositoryEntity

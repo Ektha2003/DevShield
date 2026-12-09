@@ -18,6 +18,12 @@ internal sealed class RepositoryScanConfiguration : IEntityTypeConfiguration<Rep
         builder.Property(item => item.CommitSha).HasMaxLength(64).IsRequired();
         builder.Property(item => item.AnalyzerVersion).HasMaxLength(80).IsRequired();
         builder.Property(item => item.CoverageJson).HasColumnType("jsonb");
+        builder.Property(item => item.TreeSha).HasMaxLength(64);
+        builder.Property(item => item.DefaultBranch).HasMaxLength(255);
+        builder.Property(item => item.RepositoryOwner).HasMaxLength(100);
+        builder.Property(item => item.RepositoryName).HasMaxLength(100);
+        builder.HasOne<User>().WithMany().HasForeignKey(item => item.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(item => new { item.Status, item.RetryAtUtc, item.LeaseUntilUtc });
         builder.HasAlternateKey(item => new { item.WorkspaceId, item.RepositoryId, item.Id });
         builder.HasIndex(item => new { item.WorkspaceId, item.RepositoryId, item.CommitSha, item.AnalyzerVersion }).IsUnique();
         builder.HasIndex(item => new { item.Status, item.CreatedAtUtc });

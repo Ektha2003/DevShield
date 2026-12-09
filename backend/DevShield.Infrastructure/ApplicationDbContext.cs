@@ -17,6 +17,8 @@ public sealed class ApplicationDbContext(
     public DbSet<Repository> Repositories => Set<Repository>();
     public DbSet<RepositoryGrant> RepositoryGrants => Set<RepositoryGrant>();
     public DbSet<RepositoryScan> RepositoryScans => Set<RepositoryScan>();
+    public DbSet<RepositoryScanFile> RepositoryScanFiles => Set<RepositoryScanFile>();
+    public DbSet<RepositoryScanEndpoint> RepositoryScanEndpoints => Set<RepositoryScanEndpoint>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<PullRequest> PullRequests => Set<PullRequest>();
     public DbSet<PullRequestFile> PullRequestFiles => Set<PullRequestFile>();

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace DevShield.Infrastructure.GitHub;
 
-public sealed class GitHubGateway(IHttpClientFactory clients, IConfiguration configuration,
+public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfiguration configuration,
     IMemoryCache cache, TimeProvider time) : IGitHubGateway
 {
     public const string ClientName = "DevShield.GitHub";

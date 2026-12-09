@@ -10,6 +10,8 @@ internal sealed class CodeSymbolConfiguration : IEntityTypeConfiguration<CodeSym
     public void Configure(EntityTypeBuilder<CodeSymbol> builder)
     {
         ConfigureEntity(builder, "code_symbols");
+        builder.Property(item => item.Name).HasMaxLength(400);
+        builder.Property(item => item.EvidenceKind).HasMaxLength(20);
         builder.HasOne<Workspace>().WithMany()
             .HasForeignKey(item => item.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Repository>().WithMany()

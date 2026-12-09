@@ -5,6 +5,7 @@
 | Architecture and evidence setup | Initial design used for foundation. Detailed architecture and MVP scope await approval. |
 | Foundation | Backend schema and infrastructure implemented. PostgreSQL tests and native Hangfire smoke checks passed. Compose runtime pending. |
 | Identity and GitHub integration | OAuth, sessions, installation, repository management and webhook intake implemented. Mocked PostgreSQL tests passed. Live GitHub verification awaits App configuration. |
+| Repository scanning | Pinned source retrieval, C# and TypeScript indexing, graph APIs and job progress implemented. Verified with controlled fixtures and PostgreSQL. |
 | IntentLock and CodeRipple | Pending |
 | Frontend, tests and demos | Pending |
 | CI, VPS and recovery | Pending |
