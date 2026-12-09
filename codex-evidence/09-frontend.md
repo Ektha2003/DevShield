@@ -41,6 +41,6 @@ The first axe run found a serious 4.46:1 contrast ratio for white text on the pr
 
 ## Ship and automate
 
-- Commit: pending commit creation.
-- Push: pending verification against `origin/main`.
+- Commit: `2cd135dc73a1e860a9e9506bf8a69520c2aa4d5a` (`feat(frontend): build DevShield analysis workspace`).
+- Push: `git push origin main` succeeded (`e36bbce..2cd135d main -> main`); `git ls-remote origin refs/heads/main` returned the same commit hash.
 - CI/CD and deployment evidence: not produced in this phase.
