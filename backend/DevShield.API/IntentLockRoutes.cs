@@ -1,0 +1,175 @@
+using System.Security.Claims;
+using DevShield.Analysis.IntentLock;
+using DevShield.Application;
+using DevShield.Application.IntentLock;
+using DevShield.Domain;
+using DevShield.Infrastructure.GitHub;
+using DevShield.Infrastructure.IntentLock;
+using Hangfire;
+
+namespace DevShield.Api;
+
+internal static class IntentLockRoutes
+{
+    public static void AddIntentLock(this IServiceCollection services)
+    {
+        services.AddSingleton<IntentEvaluator>();
+        services.AddSingleton<IIntentGitHubSource>(provider => provider.GetRequiredService<GitHubGateway>());
+        services.AddScoped<IntentPolicyService>();
+        services.AddScoped<IntentRunQueue>();
+        services.AddScoped<IntentRunProcessor>();
+        services.AddScoped<IntentLockJob>();
+    }
+
+    public static void MapIntentLock(this WebApplication app)
+    {
+        var api = app.MapGroup("/api/v1").RequireAuthorization().RequireRateLimiting("github-management");
+        api.AddEndpointFilter(async (invocation, next) =>
+        {
+            var context = invocation.HttpContext;
+            if (!HttpMethods.IsGet(context.Request.Method) &&
+                !GitHubAuthRoutes.IsSameOriginWrite(context, app.Configuration))
+            {
+                return Results.Problem(statusCode: 403);
+            }
+
+            return await next(invocation);
+        });
+
+        api.MapGet("/repositories/{id:guid}/intents", ListIntents);
+        api.MapGet("/repositories/{id:guid}/pull-requests", ListPulls);
+        api.MapPost("/repositories/{id:guid}/intents", CreateIntent);
+        api.MapGet("/intents/{id:guid}", GetIntent);
+        api.MapPut("/intents/{id:guid}", UpdateIntent);
+        api.MapDelete("/intents/{id:guid}", Cancel);
+        api.MapPost("/intents/{id:guid}/activate", Activate);
+        api.MapPost("/intents/{id:guid}/complete", Complete);
+        api.MapPost("/intents/{id:guid}/link-pull-request", Link);
+        api.MapGet("/repositories/{id:guid}/protection-rules", ListRules);
+        api.MapPost("/repositories/{id:guid}/protection-rules", CreateRule);
+        api.MapPut("/protection-rules/{id:guid}", UpdateRule);
+        api.MapDelete("/protection-rules/{id:guid}", DeleteRule);
+        api.MapGet("/pull-requests/{id:guid}/intent-overrides", ListOverrides);
+        api.MapPost("/pull-requests/{id:guid}/intent-overrides", CreateOverride);
+        api.MapDelete("/pull-requests/{id:guid}/intent-overrides/{overrideId:guid}", RevokeOverride);
+        api.MapGet("/intent-runs/{id:guid}", GetRun);
+        api.MapGet("/intent-runs/{id:guid}/findings", Findings);
+        api.MapPost("/pull-requests/{id:guid}/analyse-intent", Analyse);
+    }
+
+    private static async Task<IResult> ListIntents(Guid id, Guid workspaceId, Guid? cursor, int? pageSize, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.ListIntentsAsync(Subject(user), workspaceId, id, cursor, PageSize(pageSize), token));
+
+    private static async Task<IResult> CreateIntent(Guid id, Guid workspaceId, WriteIntent body, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.WriteIntentAsync(Subject(user), workspaceId, id, null, body, token));
+
+    private static async Task<IResult> GetIntent(Guid id, Guid workspaceId, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.GetIntentAsync(Subject(user), workspaceId, id, token));
+
+    private static async Task<IResult> ListPulls(Guid id, Guid workspaceId, int? before, int? pageSize,
+        ClaimsPrincipal user, IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.ListPullsAsync(Subject(user), workspaceId, id, before, PageSize(pageSize), token));
+
+    private static async Task<IResult> UpdateIntent(Guid id, Guid workspaceId, WriteIntent body, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.WriteIntentAsync(Subject(user), workspaceId, Guid.Empty, id, body, token));
+
+    private static async Task<IResult> Cancel(Guid id, Guid workspaceId, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Deleted(await policy.ChangeStatusAsync(Subject(user), workspaceId, id, IntentStatus.Cancelled, token));
+
+    private static async Task<IResult> Activate(Guid id, Guid workspaceId, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.ChangeStatusAsync(Subject(user), workspaceId, id, IntentStatus.Active, token));
+
+    private static async Task<IResult> Complete(Guid id, Guid workspaceId, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.ChangeStatusAsync(Subject(user), workspaceId, id, IntentStatus.Completed, token));
+
+    private static async Task<IResult> Link(Guid id, Guid workspaceId, LinkPullRequest body, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.LinkAsync(Subject(user), workspaceId, id, body.PullRequestId, token));
+
+    private static async Task<IResult> ListRules(Guid id, Guid workspaceId, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.ListRulesAsync(Subject(user), workspaceId, id, token));
+
+    private static async Task<IResult> CreateRule(Guid id, Guid workspaceId, WriteRule body, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.WriteRuleAsync(Subject(user), workspaceId, id, null, body, token));
+
+    private static async Task<IResult> UpdateRule(Guid id, Guid workspaceId, WriteRule body, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.WriteRuleAsync(Subject(user), workspaceId, Guid.Empty, id, body, token));
+
+    private static async Task<IResult> DeleteRule(Guid id, Guid workspaceId, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Deleted(await policy.WriteRuleAsync(Subject(user), workspaceId, Guid.Empty, id, null, token));
+
+    private static async Task<IResult> ListOverrides(Guid id, Guid workspaceId, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.ListOverridesAsync(Subject(user), workspaceId, id, token));
+
+    private static async Task<IResult> CreateOverride(Guid id, Guid workspaceId, WriteOverride body, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Found(await policy.WriteOverrideAsync(Subject(user), workspaceId, id, null, body, token));
+
+    private static async Task<IResult> RevokeOverride(Guid id, Guid workspaceId, Guid overrideId, ClaimsPrincipal user,
+        IntentPolicyService policy, CancellationToken token) =>
+        Deleted(await policy.WriteOverrideAsync(Subject(user), workspaceId, id, overrideId, null, token));
+
+    private static async Task<IResult> GetRun(Guid id, Guid workspaceId, ClaimsPrincipal user,
+        IntentRunQueue queue, CancellationToken token) =>
+        Found(await queue.GetAsync(Subject(user), workspaceId, id, token));
+
+    private static async Task<IResult> Findings(Guid id, Guid workspaceId, Guid? cursor, int? pageSize, ClaimsPrincipal user,
+        IntentRunQueue queue, CancellationToken token) =>
+        Found(await queue.FindingsAsync(Subject(user), workspaceId, id, cursor, PageSize(pageSize), token));
+
+    private static async Task<IResult> Analyse(Guid id, Guid workspaceId, ClaimsPrincipal user,
+        IntentRunQueue queue, CancellationToken token)
+    {
+        var run = await queue.EnqueueAsync(Subject(user), workspaceId, id, token);
+        return run is null ? Results.NotFound() :
+            Results.Accepted($"/api/v1/intent-runs/{run.Id}?workspaceId={workspaceId}", run);
+    }
+
+    private static Guid Subject(ClaimsPrincipal principal) => ApiFoundation.TryGetUserId(principal, out var id)
+        ? id : throw new GitHubAuthorizationException();
+
+    private static int PageSize(int? size) => size switch
+    {
+        null => 25,
+        >= 1 and <= 100 => size.Value,
+        _ => throw new IntentValidationException("Use a page size between 1 and 100.")
+    };
+
+    private static IResult Found<T>(T? value) where T : class =>
+        value is null ? Results.NotFound() : Results.Ok(value);
+
+    private static IResult Deleted<T>(T? value) where T : class =>
+        value is null ? Results.NotFound() : Results.NoContent();
+
+    internal sealed record LinkPullRequest(Guid PullRequestId);
+}
+
+public sealed class IntentLockJob(IServiceScopeFactory scopes)
+{
+    public const string JobId = "intent-lock";
+
+    [DisableConcurrentExecution(60)]
+    [AutomaticRetry(Attempts = 0)]
+    public async Task DrainAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var ids = await scope.ServiceProvider.GetRequiredService<IntentRunProcessor>().DueAsync(cancellationToken);
+        foreach (var id in ids)
+        {
+            await using var item = scopes.CreateAsyncScope();
+            await item.ServiceProvider.GetRequiredService<IntentRunProcessor>().ProcessAsync(id, cancellationToken);
+        }
+    }
+}

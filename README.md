@@ -39,6 +39,7 @@ npm --prefix frontend run build
 | Implemented backend foundation | [Schema and setup](docs/backend-foundation.md) |
 | GitHub OAuth and App | [Registration and live verification](docs/github-app-setup.md) |
 | Repository scanning | [Scan setup, API and analysis boundaries](docs/repository-scanning.md) |
+| IntentLock | [Intent approval, rule configuration and evidence](docs/intent-lock.md) |
 | Persistence | [Database design](docs/database-design.md) |
 | HTTP and events | [API specification](docs/api-specification.md) |
 | UI | [Frontend inventory](docs/frontend-pages.md) |

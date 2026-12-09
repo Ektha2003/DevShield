@@ -187,6 +187,8 @@ internal sealed class ApiExceptionHandler(
         var status = exception switch
         {
             DbUpdateConcurrencyException => StatusCodes.Status409Conflict,
+            DevShield.Application.IntentLock.IntentConflictException => StatusCodes.Status409Conflict,
+            DevShield.Application.IntentLock.IntentValidationException => StatusCodes.Status400BadRequest,
             GitHubAuthorizationException => StatusCodes.Status403Forbidden,
             GitHubUnavailableException => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status500InternalServerError
@@ -206,9 +208,12 @@ internal sealed class ApiExceptionHandler(
             ProblemDetails = new ProblemDetails
             {
                 Status = status,
+                Detail = exception is DevShield.Application.IntentLock.IntentValidationException or
+                    DevShield.Application.IntentLock.IntentConflictException ? exception.Message : null,
                 Title = status switch
                 {
                     409 => "Concurrent update",
+                    400 => "Invalid IntentLock request",
                     403 => "GitHub operation was denied",
                     503 => "GitHub integration is unavailable",
                     _ => "Unexpected server error"

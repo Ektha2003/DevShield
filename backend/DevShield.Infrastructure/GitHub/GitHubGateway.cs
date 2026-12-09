@@ -137,7 +137,8 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
             throw new GitHubUnavailableException("GitHub returned an invalid pull request.");
         }
 
-        return new GitHubPullInfo(pull.Number, pull.Title, pull.State, pull.Head.Repo?.Id, pull.Base.Sha, pull.Head.Sha);
+        return new GitHubPullInfo(pull.Number, pull.Title, pull.State, pull.Head.Repo?.Id, pull.Base.Sha, pull.Head.Sha,
+            pull.Base.Ref, pull.Draft);
     }
 
     public void Invalidate(long installationId) => cache.Remove(TokenKey(installationId));
@@ -318,6 +319,6 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
     private sealed record RepositoryPage(List<RepositoryItem> Repositories);
     private sealed record RepositoryItem(long Id, [property: JsonPropertyName("full_name")] string FullName,
         [property: JsonPropertyName("default_branch")] string DefaultBranch, bool Private);
-    private sealed record Pull(int Number, string Title, string State, PullRef Base, PullRef Head);
-    private sealed record PullRef(string Sha, Account? Repo);
+    private sealed record Pull(int Number, string Title, string State, PullRef Base, PullRef Head, bool Draft);
+    private sealed record PullRef(string Sha, Account? Repo, string? Ref);
 }

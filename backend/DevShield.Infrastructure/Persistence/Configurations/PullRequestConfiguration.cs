@@ -10,6 +10,7 @@ internal sealed class PullRequestConfiguration : IEntityTypeConfiguration<PullRe
     public void Configure(EntityTypeBuilder<PullRequest> builder)
     {
         ConfigureEntity(builder, "pull_requests");
+        builder.Property(item => item.BaseBranch).HasMaxLength(255);
         builder.HasOne<Workspace>().WithMany()
             .HasForeignKey(item => item.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Repository>().WithMany()

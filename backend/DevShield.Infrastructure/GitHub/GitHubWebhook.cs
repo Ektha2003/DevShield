@@ -70,7 +70,8 @@ public static class GitHubWebhook
             return new WebhookNotice(id, action, RemovedRepositoryIds: removed);
         }
 
-        if (eventType == "pull_request" && action is not ("opened" or "reopened" or "synchronize"))
+        if (eventType == "pull_request" && action is not ("opened" or "reopened" or "synchronize" or
+            "ready_for_review" or "converted_to_draft" or "edited" or "closed"))
         {
             return null;
         }

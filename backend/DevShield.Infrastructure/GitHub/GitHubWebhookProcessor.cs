@@ -1,12 +1,13 @@
 using System.Text.Json;
 using DevShield.Application;
 using DevShield.Domain;
+using DevShield.Infrastructure.IntentLock;
 using Microsoft.EntityFrameworkCore;
 
 namespace DevShield.Infrastructure.GitHub;
 
 public sealed class GitHubWebhookProcessor(ApplicationDbContext database, InstallationService installations,
-    IGitHubGateway github, TimeProvider time)
+    IGitHubGateway github, IntentRunQueue intentQueue, TimeProvider time)
 {
     public const int MaxAttempts = 12;
 
@@ -48,7 +49,19 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
                 }
                 else if (delivery.EventType == "workflow_run" && notice.Workflow is { } workflow)
                 {
+                    await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repo.Id), cancellationToken);
                     await ProjectWorkflowAsync(repo, workflow, cancellationToken);
+                    await database.SaveChangesAsync(cancellationToken);
+                    if (workflow.Status == "completed")
+                    {
+                        var pulls = await database.PullRequests.Where(item => item.WorkspaceId == repo.WorkspaceId &&
+                            item.RepositoryId == repo.Id && item.HeadSha == workflow.HeadSha && item.ClosedAtUtc == null)
+                            .OrderByDescending(item => item.UpdatedAtUtc).Take(20).ToListAsync(cancellationToken);
+                        foreach (var pull in pulls)
+                        {
+                            await intentQueue.EnqueueLockedAsync(pull, cancellationToken);
+                        }
+                    }
                 }
             }
         }
@@ -63,13 +76,19 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         CancellationToken cancellationToken)
     {
         var remote = await github.PullAsync(installation.GitHubInstallationId, repository.FullName, number, cancellationToken);
-        if (remote.HeadRepositoryId != repository.GitHubRepositoryId || remote.State != "open")
-        {
-            return;
-        }
-
+        await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repository.Id), cancellationToken);
         var pull = await database.PullRequests.SingleOrDefaultAsync(item => item.WorkspaceId == repository.WorkspaceId &&
             item.RepositoryId == repository.Id && item.Number == number, cancellationToken);
+        if (remote.HeadRepositoryId != repository.GitHubRepositoryId || remote.State != "open" || remote.Draft)
+        {
+            if (pull is not null)
+            {
+                pull.ClosedAtUtc = time.GetUtcNow();
+                await intentQueue.InvalidateLockedAsync(pull, cancellationToken);
+            }
+
+            return;
+        }
         if (pull is null)
         {
             pull = new PullRequest
@@ -83,35 +102,9 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         pull.Title = remote.Title;
         pull.BaseSha = remote.BaseSha;
         pull.HeadSha = remote.HeadSha;
+        pull.BaseBranch = remote.BaseBranch;
         pull.ClosedAtUtc = null;
-        var intent = await database.DevelopmentIntents.Where(item => item.PullRequestId == pull.Id && item.Status == IntentStatus.Approved)
-            .OrderByDescending(item => item.Revision).Select(item => (Guid?)item.Id).FirstOrDefaultAsync(cancellationToken);
-        var revision = await database.ProtectionRules.Where(item => item.RepositoryId == repository.Id)
-            .MaxAsync(item => (int?)item.PolicyRevision, cancellationToken) ?? 0;
-        // This is a durable request for the future analyzer. It makes no findings or verification claims.
-        var fingerprint = IntegrationSecrets.Hash($"{remote.BaseSha}:{remote.HeadSha}:{intent}:{revision}:pending");
-        var previous = await database.AnalysisRuns.Where(item => item.PullRequestId == pull.Id &&
-            item.SupersededAtUtc == null).ToListAsync(cancellationToken);
-        foreach (var obsolete in previous.Where(item => item.InputFingerprint != fingerprint))
-        {
-            obsolete.SupersededAtUtc = time.GetUtcNow();
-        }
-
-        var existing = await database.AnalysisRuns.SingleOrDefaultAsync(item => item.PullRequestId == pull.Id &&
-            item.InputFingerprint == fingerprint, cancellationToken);
-        if (existing is not null)
-        {
-            existing.SupersededAtUtc = null;
-            return;
-        }
-
-        database.AnalysisRuns.Add(new AnalysisRun
-        {
-            WorkspaceId = repository.WorkspaceId, RepositoryId = repository.Id, PullRequestId = pull.Id,
-            DevelopmentIntentId = intent, PolicyRevision = revision, BaseSha = remote.BaseSha,
-            HeadSha = remote.HeadSha, InputFingerprint = fingerprint, Status = AnalysisStatus.Queued,
-            AnalyzerVersion = "pending"
-        });
+        await intentQueue.EnqueueLockedAsync(pull, cancellationToken);
     }
 
     private async Task ProjectWorkflowAsync(Repository repository, WebhookWorkflow workflow,

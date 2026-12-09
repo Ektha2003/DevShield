@@ -24,6 +24,7 @@ public sealed class ApplicationDbContext(
     public DbSet<PullRequestFile> PullRequestFiles => Set<PullRequestFile>();
     public DbSet<DevelopmentIntent> DevelopmentIntents => Set<DevelopmentIntent>();
     public DbSet<IntentScope> IntentScopes => Set<IntentScope>();
+    public DbSet<IntentRuleOverride> IntentRuleOverrides => Set<IntentRuleOverride>();
     public DbSet<ProtectionRule> ProtectionRules => Set<ProtectionRule>();
     public DbSet<CodeSymbol> CodeSymbols => Set<CodeSymbol>();
     public DbSet<DependencyNode> DependencyNodes => Set<DependencyNode>();

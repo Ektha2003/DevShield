@@ -32,6 +32,11 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("analysis_run_id");
 
+                    b.Property<string>("BaseSha")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("base_sha");
+
                     b.Property<int>("Category")
                         .HasColumnType("integer")
                         .HasColumnName("category");
@@ -44,6 +49,11 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
 
+                    b.Property<string>("DetectionStatus")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("detection_status");
+
                     b.Property<string>("Engine")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -54,14 +64,28 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("evidence_json");
 
+                    b.Property<string>("HeadSha")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("head_sha");
+
                     b.Property<int?>("Line")
                         .HasColumnType("integer")
                         .HasColumnName("line");
+
+                    b.Property<Guid?>("OverrideId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("override_id");
 
                     b.Property<string>("Path")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("path");
+
+                    b.Property<string>("Remediation")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("remediation");
 
                     b.Property<Guid>("RepositoryId")
                         .HasColumnType("uuid")
@@ -96,6 +120,8 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                     b.HasIndex("AnalysisRunId", "Category", "Severity");
 
                     b.HasIndex("WorkspaceId", "RepositoryId", "AnalysisRunId");
+
+                    b.HasIndex("WorkspaceId", "RepositoryId", "OverrideId");
 
                     b.ToTable("analysis_findings", (string)null);
                 });
@@ -142,6 +168,36 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("input_fingerprint");
 
+                    b.Property<int>("IntentAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("intent_attempts");
+
+                    b.Property<string>("IntentEvidenceJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("intent_evidence_json");
+
+                    b.Property<string>("IntentInputsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("intent_inputs_json");
+
+                    b.Property<string>("IntentVerdict")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("intent_verdict");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_id");
+
+                    b.Property<DateTimeOffset?>("LeaseUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_until_utc");
+
+                    b.Property<string>("MergeBaseSha")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("merge_base_sha");
+
                     b.Property<int>("PolicyRevision")
                         .HasColumnType("integer")
                         .HasColumnName("policy_revision");
@@ -186,6 +242,8 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.HasIndex("AnalyzerVersion", "Status", "LeaseUntilUtc");
 
                     b.HasIndex("WorkspaceId", "RepositoryId", "CreatedAtUtc");
 
@@ -612,7 +670,19 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
 
-                    b.Property<Guid>("PullRequestId")
+                    b.Property<string>("DefinitionJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("definition_json");
+
+                    b.Property<Guid>("IntentKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("intent_key");
+
+                    b.Property<int?>("IssueNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("issue_number");
+
+                    b.Property<Guid?>("PullRequestId")
                         .HasColumnType("uuid")
                         .HasColumnName("pull_request_id");
 
@@ -634,6 +704,16 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("status");
 
+                    b.Property<string>("TargetBranch")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("target_branch");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at_utc");
@@ -654,7 +734,9 @@ namespace DevShield.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AuthorUserId");
 
-                    b.HasIndex("PullRequestId", "Revision")
+                    b.HasIndex("PullRequestId", "Status");
+
+                    b.HasIndex("RepositoryId", "IntentKey", "Revision")
                         .IsUnique();
 
                     b.HasIndex("WorkspaceId", "RepositoryId", "PullRequestId");
@@ -843,6 +925,84 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DevShield.Domain.IntentRuleOverride", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("DevelopmentIntentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("development_intent_id");
+
+                    b.Property<string>("HeadSha")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("head_sha");
+
+                    b.Property<string>("Path")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("path");
+
+                    b.Property<int>("PolicyRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("policy_revision");
+
+                    b.Property<Guid>("PullRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pull_request_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("repository_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<string>("RuleId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("rule_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("WorkspaceId", "RepositoryId", "DevelopmentIntentId");
+
+                    b.HasIndex("WorkspaceId", "RepositoryId", "PullRequestId");
+
+                    b.HasIndex("PullRequestId", "HeadSha", "PolicyRevision", "RevokedAtUtc");
+
+                    b.ToTable("intent_rule_overrides", (string)null);
+                });
+
             modelBuilder.Entity("DevShield.Domain.IntentScope", b =>
                 {
                     b.Property<Guid>("Id")
@@ -945,6 +1105,10 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
 
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
                     b.Property<int>("PolicyRevision")
                         .HasColumnType("integer")
                         .HasColumnName("policy_revision");
@@ -958,6 +1122,11 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("rule_key");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
 
                     b.Property<int>("Type")
                         .HasColumnType("integer")
@@ -984,6 +1153,11 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("BaseBranch")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("base_branch");
 
                     b.Property<string>("BaseSha")
                         .IsRequired()
@@ -1882,6 +2056,12 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("WorkspaceId", "RepositoryId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("DevShield.Domain.IntentRuleOverride", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "RepositoryId", "OverrideId")
+                        .HasPrincipalKey("WorkspaceId", "RepositoryId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("DevShield.Domain.AnalysisRun", b =>
@@ -2108,8 +2288,7 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("WorkspaceId", "RepositoryId", "PullRequestId")
                         .HasPrincipalKey("WorkspaceId", "RepositoryId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("DevShield.Domain.GitHubCheckRun", b =>
@@ -2140,6 +2319,28 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                     b.HasOne("DevShield.Domain.Workspace", null)
                         .WithMany()
                         .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DevShield.Domain.IntentRuleOverride", b =>
+                {
+                    b.HasOne("DevShield.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DevShield.Domain.DevelopmentIntent", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "RepositoryId", "DevelopmentIntentId")
+                        .HasPrincipalKey("WorkspaceId", "RepositoryId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DevShield.Domain.PullRequest", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "RepositoryId", "PullRequestId")
+                        .HasPrincipalKey("WorkspaceId", "RepositoryId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

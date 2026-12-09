@@ -52,17 +52,22 @@ public enum FindingCategory
 
 public enum IntentStatus
 {
-    Draft,
-    Approved,
-    Rejected,
-    Superseded
+    Draft = 0,
+    Active = 1,
+    Cancelled = 2,
+    Superseded = 3,
+    Completed = 4
 }
 
 public enum ProtectionRuleType
 {
     ProtectedPath,
-    ContractInvariant,
-    RequiredWorkflow
+    ProtectedApiContract,
+    RequiredRegressionTest,
+    AllowedPath,
+    ProtectedMethodSignature,
+    ProtectedConfiguration,
+    BehaviourAssertion
 }
 
 public enum CheckConclusion

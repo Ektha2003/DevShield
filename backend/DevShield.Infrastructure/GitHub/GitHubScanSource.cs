@@ -190,7 +190,7 @@ public sealed partial class GitHubGateway : IRepositoryScanSource
         return result.Token;
     }
 
-    private static string? Decode(GitBlob blob, string sha, int expectedSize)
+    private static string? Decode(GitBlob blob, string sha, int expectedSize, bool stripBom = true)
     {
         if (blob.Sha != sha || blob.Size != expectedSize || blob.Encoding != "base64" ||
             blob.Content.Length > (long)expectedSize * 2 + 64)
@@ -201,8 +201,13 @@ public sealed partial class GitHubGateway : IRepositoryScanSource
         try
         {
             var bytes = Convert.FromBase64String(blob.Content);
-            return bytes.Length == expectedSize && !bytes.Contains((byte)0)
-                ? StrictUtf8.GetString(bytes).TrimStart('\uFEFF') : null;
+            if (bytes.Length != expectedSize || bytes.Contains((byte)0))
+            {
+                return null;
+            }
+
+            var text = StrictUtf8.GetString(bytes);
+            return stripBom ? text.TrimStart('\uFEFF') : text;
         }
         catch (Exception error) when (error is FormatException or DecoderFallbackException)
         {

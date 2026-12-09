@@ -111,6 +111,7 @@ public sealed class PullRequest : RepositoryEntity
     public required string BaseSha { get; set; }
     public required string HeadSha { get; set; }
     public DateTimeOffset? ClosedAtUtc { get; set; }
+    public string? BaseBranch { get; set; }
 }
 
 public sealed class PullRequestFile : RepositoryEntity
@@ -124,7 +125,12 @@ public sealed class PullRequestFile : RepositoryEntity
 
 public sealed class DevelopmentIntent : RepositoryEntity
 {
-    public Guid PullRequestId { get; init; }
+    public Guid? PullRequestId { get; init; }
+    public Guid IntentKey { get; init; }
+    public string? Title { get; init; }
+    public string? TargetBranch { get; init; }
+    public int? IssueNumber { get; init; }
+    public string? DefinitionJson { get; init; }
     public int Revision { get; set; }
     public Guid AuthorUserId { get; init; }
     public Guid? ApprovedByUserId { get; set; }
@@ -145,6 +151,8 @@ public sealed class ProtectionRule : RepositoryEntity
     public required string RuleKey { get; init; }
     public ProtectionRuleType Type { get; set; }
     public required string ConfigurationJson { get; init; }
+    public string? Title { get; init; }
+    public bool IsDeleted { get; init; }
 }
 
 public sealed class CodeSymbol : RepositoryEntity
@@ -205,6 +213,13 @@ public sealed class AnalysisRun : RepositoryEntity
     public DateTimeOffset? StartedAtUtc { get; set; }
     public DateTimeOffset? FinishedAtUtc { get; set; }
     public DateTimeOffset? SupersededAtUtc { get; set; }
+    public string? MergeBaseSha { get; set; }
+    public string? IntentInputsJson { get; init; }
+    public string? IntentEvidenceJson { get; set; }
+    public string? IntentVerdict { get; set; }
+    public DateTimeOffset? LeaseUntilUtc { get; set; }
+    public Guid? LeaseId { get; set; }
+    public int IntentAttempts { get; set; }
 }
 
 public sealed class AnalysisFinding : RepositoryEntity
@@ -219,6 +234,11 @@ public sealed class AnalysisFinding : RepositoryEntity
     public string? Path { get; set; }
     public int? Line { get; set; }
     public string? EvidenceJson { get; set; }
+    public string? BaseSha { get; init; }
+    public string? HeadSha { get; init; }
+    public string? Remediation { get; init; }
+    public string? DetectionStatus { get; init; }
+    public Guid? OverrideId { get; init; }
 }
 
 public sealed class RegressionTestRun : RepositoryEntity

@@ -7,7 +7,7 @@ public sealed record GitHubInstallationInfo(long Id, long AppId, long AccountId,
     DateTimeOffset? SuspendedAt);
 public sealed record GitHubRepositoryInfo(long Id, string FullName, string DefaultBranch, bool Private);
 public sealed record GitHubPullInfo(int Number, string Title, string State, long? HeadRepositoryId,
-    string BaseSha, string HeadSha);
+    string BaseSha, string HeadSha, string? BaseBranch = null, bool Draft = false);
 
 public interface IGitHubGateway
 {

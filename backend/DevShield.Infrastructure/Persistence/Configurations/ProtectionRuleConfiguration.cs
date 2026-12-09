@@ -17,6 +17,7 @@ internal sealed class ProtectionRuleConfiguration : IEntityTypeConfiguration<Pro
             .HasPrincipalKey(item => new { item.WorkspaceId, item.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.Property(item => item.RuleKey).HasMaxLength(100).IsRequired();
         builder.Property(item => item.ConfigurationJson).HasColumnType("jsonb").IsRequired();
+        builder.Property(item => item.Title).HasMaxLength(160);
         builder.HasIndex(item => new { item.WorkspaceId, item.RepositoryId, item.PolicyRevision, item.RuleKey }).IsUnique();
     }
 }

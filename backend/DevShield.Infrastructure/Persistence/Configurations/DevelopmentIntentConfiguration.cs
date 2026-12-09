@@ -17,7 +17,11 @@ internal sealed class DevelopmentIntentConfiguration : IEntityTypeConfiguration<
             .HasPrincipalKey(item => new { item.WorkspaceId, item.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.Property(item => item.Rationale).HasMaxLength(4000).IsRequired();
         builder.HasAlternateKey(item => new { item.WorkspaceId, item.RepositoryId, item.Id });
-        builder.HasIndex(item => new { item.PullRequestId, item.Revision }).IsUnique();
+        builder.Property(item => item.Title).HasMaxLength(160);
+        builder.Property(item => item.TargetBranch).HasMaxLength(255);
+        builder.Property(item => item.DefinitionJson).HasColumnType("jsonb");
+        builder.HasIndex(item => new { item.RepositoryId, item.IntentKey, item.Revision }).IsUnique();
+        builder.HasIndex(item => new { item.PullRequestId, item.Status });
         builder.HasOne<PullRequest>().WithMany()
             .HasForeignKey(item => new { item.WorkspaceId, item.RepositoryId, item.PullRequestId })
             .HasPrincipalKey(item => new { item.WorkspaceId, item.RepositoryId, item.Id }).OnDelete(DeleteBehavior.Restrict);

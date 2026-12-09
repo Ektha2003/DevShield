@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DevShield.Application;
+using DevShield.Application.IntentLock;
 using DevShield.Domain;
 using DevShield.Infrastructure;
 using DevShield.Infrastructure.GitHub;
@@ -164,6 +165,19 @@ public sealed class GitHubFlowTests
         }
 
         const string removed = """{"action":"deleted","installation":{"id":201}}""";
+        var pulls = (await client.GetFromJsonAsync<IntentPullView[]>(
+            $"{Prefix}/repositories/{repo.Id}/pull-requests?workspaceId={workspace}", ResponseJson))!;
+        var projected = Assert.Single(pulls);
+        using var draft = await client.PostAsJsonAsync($"{Prefix}/repositories/{repo.Id}/intents?workspaceId={workspace}",
+            new WriteIntent("Checkout", "Fix discount logic", "main", new IntentDefinition(["src/**"]), projected.Id),
+            ResponseJson);
+        draft.EnsureSuccessStatusCode();
+        var intent = (await draft.Content.ReadFromJsonAsync<IntentView>(ResponseJson))!;
+        Assert.Equal(IntentStatus.Draft, intent.Status);
+        using var approve = await client.PostAsync($"{Prefix}/intents/{intent.Id}/activate?workspaceId={workspace}", null);
+        approve.EnsureSuccessStatusCode();
+        Assert.Equal(IntentStatus.Active, (await approve.Content.ReadFromJsonAsync<IntentView>(ResponseJson))!.Status);
+
         using var revoke = await SendWebhookAsync(client, "installation", Guid.NewGuid(), removed);
         Assert.Equal(HttpStatusCode.Accepted, revoke.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
@@ -289,7 +303,7 @@ public sealed class GitHubFlowTests
 
         public Task<GitHubPullInfo> PullAsync(long installationId, string fullName, int number,
             CancellationToken cancellationToken) =>
-            Task.FromResult(new GitHubPullInfo(number, "Mock PR", "open", 301, "base-fixture", "head-fixture"));
+            Task.FromResult(new GitHubPullInfo(number, "Mock PR", "open", 301, "base-fixture", "head-fixture", "main"));
 
         public void Invalidate(long installationId) { }
     }

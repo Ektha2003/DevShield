@@ -6,7 +6,8 @@
 | Foundation | Backend schema and infrastructure implemented. PostgreSQL tests and native Hangfire smoke checks passed. Compose runtime pending. |
 | Identity and GitHub integration | OAuth, sessions, installation, repository management and webhook intake implemented. Mocked PostgreSQL tests passed. Live GitHub verification awaits App configuration. |
 | Repository scanning | Pinned source retrieval, C# and TypeScript indexing, graph APIs and job progress implemented. Verified with controlled fixtures and PostgreSQL. |
-| IntentLock and CodeRipple | Pending |
+| IntentLock | Versioned intent and policy APIs, durable deterministic evaluation and audited exceptions implemented. Live workflow verification and Check Run publication pending. |
+| CodeRipple | Pending |
 | Frontend, tests and demos | Pending |
 | CI, VPS and recovery | Pending |
 | Review and submission | Pending |

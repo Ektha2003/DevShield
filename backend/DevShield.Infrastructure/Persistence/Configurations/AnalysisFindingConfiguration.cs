@@ -20,6 +20,13 @@ internal sealed class AnalysisFindingConfiguration : IEntityTypeConfiguration<An
         builder.Property(item => item.Summary).HasMaxLength(2000).IsRequired();
         builder.Property(item => item.Path).HasMaxLength(2048);
         builder.Property(item => item.EvidenceJson).HasColumnType("jsonb");
+        builder.Property(item => item.BaseSha).HasMaxLength(64);
+        builder.Property(item => item.HeadSha).HasMaxLength(64);
+        builder.Property(item => item.Remediation).HasMaxLength(1000);
+        builder.Property(item => item.DetectionStatus).HasMaxLength(30);
+        builder.HasOne<IntentRuleOverride>().WithMany()
+            .HasForeignKey(item => new { item.WorkspaceId, item.RepositoryId, item.OverrideId })
+            .HasPrincipalKey(item => new { item.WorkspaceId, item.RepositoryId, item.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(item => new { item.AnalysisRunId, item.Category, item.Severity });
         builder.HasOne<AnalysisRun>().WithMany()
             .HasForeignKey(item => new { item.WorkspaceId, item.RepositoryId, item.AnalysisRunId })
