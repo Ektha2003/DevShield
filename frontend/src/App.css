@@ -1,0 +1,34 @@
+.workspace {
+  width: min(66rem, calc(100% - 3rem));
+  margin: clamp(3rem, 12vw, 8rem) auto;
+}
+
+.brand {
+  color: #94e4c3;
+  font-weight: 700;
+}
+
+h1 {
+  max-width: 14ch;
+  font-size: clamp(2.25rem, 5vw, 4.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+}
+
+.engines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+
+.engines section {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid #354456;
+  border-radius: 0.75rem;
+  background: #1b2530;
+}
+
+.engines p {
+  color: #b7c7d8;
+  line-height: 1.5;
+}

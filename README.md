@@ -1,0 +1,47 @@
+# DevShield
+
+DevShield analyzes what a pull request is allowed to change and what else the change may affect. IntentLock verifies approved intent and policy. CodeRipple traces dependencies and evaluates compatibility.
+
+Architecture work is approved for implementation. The local foundation includes a React shell, .NET 10 API, PostgreSQL migration and health endpoint.
+
+## Run locally
+
+Copy `.env.example` to `.env` and set a local PostgreSQL password. From the repository root, build the local API and frontend images, then start the stack.
+
+```sh
+docker compose build migrate frontend
+docker compose up --no-build
+```
+
+Open http://localhost:8080. The frontend proxies `/health` to the API. Compose waits for PostgreSQL, applies migrations in a one-shot service, then starts the API. PostgreSQL data persists in a named volume.
+
+For native development, set `ConnectionStrings__DevShield` to a PostgreSQL connection string, then run these commands from the repository root.
+
+```sh
+dotnet run --project backend/DevShield.API -- migrate
+dotnet run --project backend/DevShield.API
+```
+
+In a second shell, run `npm --prefix frontend ci` and `npm --prefix frontend run dev`.
+
+## Verify
+
+```sh
+dotnet test backend/DevShield.sln
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
+| Design | Document |
+| --- | --- |
+| Product requirements | [Requirements](docs/product-requirements.md) |
+| System and analysis design | [Architecture](docs/system-architecture.md) |
+| Persistence | [Database design](docs/database-design.md) |
+| HTTP and events | [API specification](docs/api-specification.md) |
+| UI | [Frontend inventory](docs/frontend-pages.md) |
+| Security | [Threat model](docs/threat-model.md) |
+| Infrastructure | [VPS architecture](deployment/README.md) and [Compose design](deployment/compose-design.md) |
+| Delivery and verification | [Roadmap](docs/roadmap.md), [acceptance](docs/mvp-acceptance.md) and [progress](docs/progress.md) |
+| Competition | [Evidence](codex-evidence/README.md) |
+
+Tools, demo repositories and production workflows follow in their roadmap phases.
