@@ -6,4 +6,7 @@
 **/node_modules/
 **/dist/
 **/TestResults/
+**/test-results/
+**/playwright-report/
+**/.vite/
 .vs/

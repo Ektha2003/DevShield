@@ -1,0 +1,41 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, Check, Plus } from 'lucide-react'
+import { api, type Repository, type User } from './api'
+import { Badge } from './components/ui'
+import { useUi } from './store'
+
+function useWorkspace(user: User) { const selected = useUi((state) => state.workspaceId); return user.workspaces.find((item) => item.id === selected) ?? user.workspaces[0] ?? { id: '', name: 'Workspace', role: 'Member' } }
+function Empty({ title, text }: { title: string; text: string }) { return <div className="empty"><b>{title}</b><small>{text}</small></div> }
+function Missing({ text }: { text: string }) { return <p className="missing">{text}</p> }
+function RepoCards({ repos, loading, error }: { repos: Repository[]; loading: boolean; error: boolean }) {
+  if (loading) return <p role="status">Loading connected repositories…</p>
+  if (error) return <Missing text="Repository list is unavailable. Check your workspace access and try again."/>
+  if (!repos.length) return <Empty title="No connected repositories" text="Install the GitHub App and connect a repository below."/>
+  return <div className="repo-grid">{repos.map((repo) => <Link className="repo-card" to={'/app/repositories/' + repo.id} key={repo.id}><span><Badge>{repo.status}</Badge><b>{repo.fullName}</b></span><small>Default branch · {repo.defaultBranch}</small><ArrowRight size={16}/></Link>)}</div>
+}
+
+export default function Repositories({ user }: { user: User }) {
+  const active = useWorkspace(user)
+  const cache = useQueryClient()
+  const repos = useQuery({ queryKey: ['repositories', active.id], queryFn: () => api.repositories(active.id) })
+  const installations = useQuery({ queryKey: ['installations', active.id], queryFn: () => api.installations(active.id) })
+  const [installationId, setInstallationId] = useState('')
+  const installation = installationId || installations.data?.[0]?.id || ''
+  const available = useQuery({ queryKey: ['installation-repositories', active.id, installation], queryFn: () => api.installationRepositories(active.id, installation), enabled: !!installation })
+  const install = useMutation({ mutationFn: () => api.installUrl(active.id), onSuccess: (result) => location.assign(result.url) })
+  const connect = useMutation({ mutationFn: (repositoryId: number) => api.connectRepository(active.id, installation, repositoryId), onSuccess: async () => { await cache.invalidateQueries({ queryKey: ['repositories', active.id] }) } })
+  const connectedNames = new Set(repos.data?.items.map((repo) => repo.fullName.toLowerCase()) ?? [])
+  return <div className="page"><header className="page-heading"><div><small>REPOSITORIES</small><h1>Connected repositories</h1><p>Choose only repositories authorized by your GitHub App installation.</p></div><button className="button primary" onClick={() => install.mutate()}><Plus size={15}/> Install GitHub App</button></header>
+    {install.isError && <Missing text="GitHub App installation could not be started. Check server configuration."/>}
+    <section className="panel"><h2>Connected</h2><RepoCards repos={repos.data?.items ?? []} loading={repos.isPending} error={repos.isError}/></section>
+    <section className="panel"><div className="panel-title"><div><h2>Select authorized repositories</h2><p>Repository access is verified by the server against the installation.</p></div></div>
+      {installations.isError ? <Missing text="GitHub installations are unavailable for this workspace."/> : installations.isPending ? <p role="status">Loading GitHub installations…</p> : !installations.data?.length ? <Empty title="No GitHub App installation found" text="Install DevShield for an organization or personal account, then return here."/> : <>
+        <label className="filter">Installation<select aria-label="GitHub installation" value={installation} onChange={(event) => setInstallationId(event.target.value)}>{installations.data.map((item) => <option key={item.id} value={item.id}>{item.accountLogin}{item.suspended ? ' · suspended' : ''}</option>)}</select></label>
+        {available.isError ? <Missing text="Authorized repositories could not be loaded. The installation may have been revoked."/> : available.isPending ? <p role="status">Loading authorized repositories…</p> : available.data?.length ? available.data.map((item) => <div className="list-row" key={item.id}><Badge>{item.private ? 'Private' : 'Public'}</Badge><b>{item.fullName}</b><small>{item.defaultBranch}</small>{connectedNames.has(item.fullName.toLowerCase()) ? <Badge>Connected</Badge> : <button className="button outline small" disabled={connect.isPending} onClick={() => connect.mutate(item.id)}><Check size={14}/> Connect</button>}</div>) : <Empty title="No repositories available" text="Grant repository access to the DevShield GitHub App and refresh this page."/>}
+        {connect.isError && <Missing text="Repository connection failed. Verify installation access and retry."/>}
+      </>}
+    </section>
+  </div>
+}

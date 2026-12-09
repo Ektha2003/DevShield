@@ -1,0 +1,29 @@
+# Frontend implementation
+
+## Runtime and design
+
+The client is a same-origin React + TypeScript SPA built with Vite and Tailwind. It has a dark-first responsive layout, optional light mode, keyboard-visible controls, compact repository metadata, a labeled illustrative landing-page preview and no fabricated live metrics. It uses TanStack Query, Zustand, React Hook Form, Zod, React Flow, Recharts, Lucide icons and reusable shadcn-style primitives.
+
+## API integration
+
+The integration was checked against a running local backend's `/openapi/v1.json` document (OpenAPI 3.1.1, 52 paths at the time of inspection) and backend DTO source where response details were needed. Calls remain relative (`/api/v1`, `/hubs/analysis`) for production reverse proxying. The client always includes same-origin cookies, retries one unauthorized request after refresh, attaches the CSRF marker to writes and reports ProblemDetails without surfacing raw response internals. GitHub access and installation tokens are never returned to the browser.
+
+Implemented API-backed flows include current session, GitHub login/logout, installations and authorized repository selection, connect/disconnect, scan queue/history and metadata, PR list and analysis trigger, pipeline history and report, retry/cancel, regression results, IntentLock draft/version APIs, protection-rule CRUD, dashboard summary/trends, CodeRipple change/schema/graph data, and SignalR progress invalidation.
+
+## Intent and policy forms
+
+Intent forms validate repository, title, description, branch and allowed path patterns. They support protected paths, OpenAPI operation selectors and trusted workflow test selectors. A saved edit uses the backend's versioned update endpoint, leaving earlier versions available; draft activation, completion and pull request linking use the corresponding API actions. Regression selectors include workflow ID, workflow path, pinned recipe SHA-256 and job name; arbitrary test commands are not run in the browser or backend.
+
+Protection rules support create, edit and delete for the rule types accepted by the backend. Business behavior rules are constrained to configured JSON scalar equality, an OpenAPI operation existence check or a trusted workflow test. Rule enabled/disabled state and the existing pull request override workflow are not presented because there is no matching frontend control yet.
+
+## Analysis reporting and graph
+
+The report displays pinned base/head revisions, combined explainable risk, verification state, intent status, GitHub check state, changed source symbols/files, findings and available API/schema/regression data. Confirmed, potential, informational and incomplete findings retain backend categories. Missing endpoint data appears as an explicit unavailable state. Graph search and node-type filters reduce the returned nodes and edges; affected paths are highlighted, and rendering is bounded by the graph size the backend returns.
+
+## Known API gaps
+
+The current dashboard contract omits finding-category aggregates, passed/failed check totals and a repository activity feed. The notification API is not present. The UI reports these limitations instead of calculating approximate counts. Override/exceptions history is not yet wired to the UI. Real GitHub OAuth and App setup need manually configured credentials and a GitHub account; this implementation did not validate live authorization.
+
+## Verification
+
+See [frontend evidence](../codex-evidence/09-frontend.md) for actual package installation, type-check, lint, unit, Playwright/axe and production build outcomes.
