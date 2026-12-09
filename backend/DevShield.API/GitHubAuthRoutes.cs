@@ -1,0 +1,215 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using DevShield.Application;
+using DevShield.Infrastructure.GitHub;
+using Microsoft.IdentityModel.Tokens;
+
+namespace DevShield.Api;
+
+internal static class GitHubAuthRoutes
+{
+    internal const string AccessCookie = "__Host-devshield-access";
+    private const string RefreshCookie = "__Host-devshield-refresh";
+    private const string StateCookie = "__Host-devshield-github";
+    private static readonly TimeSpan AccessLifetime = TimeSpan.FromMinutes(5);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var auth = api.MapGroup("/auth");
+        auth.MapGet("/github", Start).RequireRateLimiting("github-auth");
+        auth.MapGet("/github/callback", Callback).RequireRateLimiting("github-auth");
+        auth.MapPost("/refresh", Refresh).RequireRateLimiting("github-auth");
+        auth.MapPost("/logout", Logout).RequireRateLimiting("github-auth");
+        auth.MapGet("/me", Me).RequireAuthorization();
+    }
+
+    private static async Task<IResult> Start(HttpContext context, IConfiguration config,
+        GitHubChallengeStore challenges, IGitHubGateway github, CancellationToken cancellationToken)
+    {
+        ProtectResponse(context);
+        if (Origin(config) is null || config["Auth:SigningKey"] is not { Length: >= 32 })
+        {
+            return Results.Problem("Configure the HTTPS origin and session signing key.", statusCode: 503);
+        }
+
+        var (state, verifier) = await challenges.CreateAsync("login", cancellationToken);
+        var url = github.AuthorizationUrl(state, verifier);
+        WriteChallenge(context, verifier, TimeSpan.FromMinutes(10));
+        return Results.Redirect(url);
+    }
+
+    private static async Task<IResult> Callback(string? code, string? state, HttpContext context, IConfiguration config,
+        GitHubChallengeStore challenges, IGitHubGateway github, IGitHubSessionStore sessions,
+        InstallationService installations, TimeProvider time, CancellationToken cancellationToken)
+    {
+        ProtectResponse(context);
+        if (code is not { Length: > 0 and <= 256 } ||
+            !context.Request.Cookies.TryGetValue(StateCookie, out var verifier))
+        {
+            return Results.Problem("GitHub authorization could not be validated.", statusCode: 400);
+        }
+
+        var challenge = await challenges.ConsumeAsync(state, verifier, "login", cancellationToken) ??
+            await challenges.ConsumeAsync(state, verifier, "bind", cancellationToken);
+        if (challenge is null)
+        {
+            return Results.Problem("GitHub authorization could not be validated.", statusCode: 400);
+        }
+
+        context.Response.Cookies.Delete(StateCookie, Cookie(SameSiteMode.Lax));
+        var token = await github.ExchangeAsync(code, verifier, cancellationToken);
+        if (string.IsNullOrEmpty(token))
+        {
+            return Results.Problem("GitHub authorization could not be completed.", statusCode: 400);
+        }
+
+        var identity = await github.IdentityAsync(token, cancellationToken);
+        if (challenge.Purpose == "bind")
+        {
+            if (challenge.UserId is not Guid user || challenge.SessionId is not Guid session ||
+                challenge.WorkspaceId is not Guid workspace || challenge.InstallationNumber is not long installation ||
+                !await sessions.IsActiveAsync(user, session, cancellationToken) ||
+                !await installations.BindInstallationAsync(user, workspace, installation, identity, token, cancellationToken))
+            {
+                return Results.Problem("GitHub installation authority could not be verified.", statusCode: 403);
+            }
+
+            return Results.LocalRedirect("/?github=connected");
+        }
+
+        if (context.Request.Cookies.TryGetValue(RefreshCookie, out var oldRefresh) && oldRefresh.Length == 43)
+        {
+            await sessions.RevokeAsync(oldRefresh, cancellationToken);
+        }
+
+        var grant = await sessions.SignInAsync(identity, cancellationToken);
+        WriteSession(context, grant, config, time);
+        return Results.LocalRedirect("/");
+    }
+
+    private static async Task<IResult> Refresh(HttpContext context, IConfiguration config, TimeProvider time,
+        IGitHubSessionStore sessions, CancellationToken cancellationToken)
+    {
+        ProtectResponse(context);
+        if (!IsSameOriginWrite(context, config))
+        {
+            return Results.Problem(statusCode: 403);
+        }
+
+        if (!context.Request.Cookies.TryGetValue(RefreshCookie, out var token) || token.Length != 43)
+        {
+            return Results.Unauthorized();
+        }
+
+        var grant = await sessions.RotateAsync(token, cancellationToken);
+        if (grant is null)
+        {
+            DeleteSession(context);
+            return Results.Unauthorized();
+        }
+
+        WriteSession(context, grant, config, time);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Logout(HttpContext context, IConfiguration config,
+        IGitHubSessionStore sessions, CancellationToken cancellationToken)
+    {
+        ProtectResponse(context);
+        if (!IsSameOriginWrite(context, config))
+        {
+            return Results.Problem(statusCode: 403);
+        }
+
+        if (context.Request.Cookies.TryGetValue(RefreshCookie, out var token) && token.Length == 43)
+        {
+            await sessions.RevokeAsync(token, cancellationToken);
+        }
+
+        DeleteSession(context);
+        context.Response.Cookies.Delete(StateCookie, Cookie(SameSiteMode.Lax));
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Me(HttpContext context, IGitHubSessionStore sessions,
+        CancellationToken cancellationToken)
+    {
+        ProtectResponse(context);
+        if (!ApiFoundation.TryGetUserId(context.User, out var user))
+        {
+            return Results.Unauthorized();
+        }
+
+        var profile = await sessions.FindUserAsync(user, cancellationToken);
+        return profile is null ? Results.Unauthorized() : Results.Ok(profile);
+    }
+
+    internal static void WriteChallenge(HttpContext context, string verifier, TimeSpan lifetime)
+    {
+        var cookie = Cookie(SameSiteMode.Lax);
+        cookie.MaxAge = lifetime;
+        context.Response.Cookies.Append(StateCookie, verifier, cookie);
+    }
+
+    internal static string? BrowserChallenge(HttpContext context) => context.Request.Cookies[StateCookie];
+
+    internal static bool IsSameOriginWrite(HttpContext context, IConfiguration configuration) =>
+        context.Request.Headers["X-DevShield-CSRF"] == "1" &&
+        (IsAllowedOrigin(context.Request.Headers.Origin.ToString(), configuration) ||
+            (HttpMethods.IsGet(context.Request.Method) && !context.Request.Headers.ContainsKey("Origin") &&
+                context.Request.Headers["Sec-Fetch-Site"] == "same-origin"));
+
+    internal static bool IsAllowedOrigin(string origin, IConfiguration configuration) =>
+        Origin(configuration) is { } allowed && string.Equals(origin, allowed, StringComparison.OrdinalIgnoreCase);
+
+    internal static string? Origin(IConfiguration configuration)
+    {
+        return Uri.TryCreate(configuration["GitHub:PublicOrigin"], UriKind.Absolute, out var origin) &&
+            origin.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(origin.UserInfo) &&
+            origin.AbsolutePath == "/" && string.IsNullOrEmpty(origin.Query) && string.IsNullOrEmpty(origin.Fragment)
+            ? origin.GetLeftPart(UriPartial.Authority) : null;
+    }
+
+    internal static void ProtectResponse(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    }
+
+    private static void WriteSession(HttpContext context, SessionGrant grant, IConfiguration configuration, TimeProvider time)
+    {
+        var now = time.GetUtcNow();
+        var secret = configuration["Auth:SigningKey"];
+        if (secret is null || Encoding.UTF8.GetByteCount(secret) < 32)
+        {
+            throw new GitHubUnavailableException("Session signing settings are incomplete.");
+        }
+
+        var expiresAt = now + AccessLifetime < grant.ExpiresAt ? now + AccessLifetime : grant.ExpiresAt;
+        var jwt = new JwtSecurityToken(
+            issuer: configuration["Auth:Issuer"] ?? "DevShield",
+            audience: configuration["Auth:Audience"] ?? "DevShield.Api",
+            claims: [new Claim("sub", grant.UserId.ToString()), new Claim("sid", grant.SessionId.ToString())],
+            notBefore: now.UtcDateTime, expires: expiresAt.UtcDateTime,
+            signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
+                SecurityAlgorithms.HmacSha256));
+        var access = Cookie(SameSiteMode.Lax);
+        access.Expires = expiresAt;
+        var refresh = Cookie(SameSiteMode.Strict);
+        refresh.Expires = grant.ExpiresAt;
+        context.Response.Cookies.Append(AccessCookie, new JwtSecurityTokenHandler().WriteToken(jwt), access);
+        context.Response.Cookies.Append(RefreshCookie, grant.RefreshToken, refresh);
+    }
+
+    private static void DeleteSession(HttpContext context)
+    {
+        context.Response.Cookies.Delete(AccessCookie, Cookie(SameSiteMode.Lax));
+        context.Response.Cookies.Delete(RefreshCookie, Cookie(SameSiteMode.Strict));
+    }
+
+    private static CookieOptions Cookie(SameSiteMode sameSite) => new()
+    {
+        Path = "/", Secure = true, HttpOnly = true, SameSite = sameSite, IsEssential = true
+    };
+}

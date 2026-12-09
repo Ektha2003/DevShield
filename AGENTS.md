@@ -7,6 +7,7 @@ DevShield is a solo GeeksforGeeks × OpenAI Build with Codex project with a 15-d
 1. Read this file and inspect the workspace. Identify affected files, explain the plan and define acceptance criteria.
 2. Make incremental changes, add automated tests for phase behavior, maintain EF Core migrations and update documentation. Run relevant builds and tests.
 3. Report completed functionality, changed files, exact commands and observed outcomes, limitations and a suggested commit message. Update the [tracker](docs/progress.md) and [evidence](codex-evidence/README.md).
+4. After each prompt that changes the repository, commit the completed work and push it to GitHub. Verify the push before reporting completion. Preserve existing remote history and exclude credentials, local artifacts and unrelated changes.
 
 ## Implementation
 

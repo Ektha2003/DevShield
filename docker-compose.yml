@@ -32,7 +32,19 @@ services:
 
   api:
     image: devshield-api:local
-    environment: *database
+    environment:
+      <<: *database
+      ASPNETCORE_ENVIRONMENT: Development
+      Auth__SigningKey: ${Auth__SigningKey:-}
+      GitHub__PublicOrigin: ${GitHub__PublicOrigin:-}
+      GitHub__AppId: ${GitHub__AppId:-}
+      GitHub__AppSlug: ${GitHub__AppSlug:-}
+      GitHub__ClientId: ${GitHub__ClientId:-}
+      GitHub__ClientSecret: ${GitHub__ClientSecret:-}
+      GitHub__PrivateKey: ${GitHub__PrivateKey:-}
+      GitHub__WebhookSecret: ${GitHub__WebhookSecret:-}
+      ConnectionStrings__Hangfire: "Host=db;Database=devshield;Username=devshield;Timeout=3"
+      Hangfire__Enabled: "true"
     networks: [app, data]
     depends_on:
       migrate:

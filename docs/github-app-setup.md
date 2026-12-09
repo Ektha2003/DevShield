@@ -1,0 +1,70 @@
+# GitHub App setup and verification
+
+DevShield uses the GitHub App's web authorization flow for login. A single registration supplies the OAuth client ID and secret and the separate App signing key. No separate OAuth App is required. Use a private test App and disposable repository for the first integration run.
+
+## Register the App
+
+1. In GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**. For an organization-owned App, use that organization's developer settings.
+2. Set the homepage URL to the DevShield HTTPS origin, such as `https://devshield.example.com`.
+3. Under **Identifying and authorizing users**, set **Callback URL** to `https://devshield.example.com/api/v1/auth/github/callback`. Keep user authorization during installation disabled so GitHub uses the separate setup URL. Keep expiring user access tokens enabled. The server uses the OAuth token immediately and does not persist it.
+4. Under **Post installation**, set **Setup URL** to `https://devshield.example.com/api/v1/github/setup`. Start installation via DevShield so GitHub can return the browser-bound state value. Leave redirect-on-update disabled. Existing installation repository changes arrive via webhooks.
+5. Under **Webhook**, enable **Active**, set **Webhook URL** to `https://devshield.example.com/api/webhooks/github`, and set a randomly generated webhook secret. Keep SSL verification enabled.
+6. For this phase set repository permissions to **Metadata: Read-only**, **Pull requests: Read-only**, and **Actions: Read-only**. Leave other permissions unset. If organization installations are needed, also grant **Members: Read-only** at organization level. DevShield checks the active organization admin role before binding an organizational installation. Contents read and Checks write belong to the later scanning and check publishing phases.
+7. Subscribe to **Pull request** and **Workflow run** events. GitHub App lifecycle events supply installation and installation-repository changes. Save the App and record its numeric App ID, URL slug and Client ID.
+8. Generate an OAuth client secret and then a private key under **Private keys**. Save them in server-only secret configuration. In GitHub, install on **Only select repositories** during testing.
+
+[Registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) · [GitHub App permissions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app) · [GitHub App OAuth and PKCE](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) · [Installation state](https://docs.github.com/en/apps/sharing-github-apps/sharing-your-github-app)
+
+## Server settings
+
+Use environment variables or map double underscores to colons for .NET development user secrets. Set all URLs to the same HTTPS origin. Avoid putting secrets in command history, shell output, frontend settings, or checked-in files.
+
+| Environment variable | Value |
+| --- | --- |
+| `GitHub__PublicOrigin` | Exact HTTPS origin, without an application path |
+| `GitHub__AppId` | Numeric GitHub App ID |
+| `GitHub__AppSlug` | URL slug after `github.com/apps/` |
+| `GitHub__ClientId`, `GitHub__ClientSecret` | GitHub App OAuth client credentials |
+| `GitHub__PrivateKeyPath` | Path to the server-readable RSA private PEM file. Mount it read-only when using containers. |
+| `GitHub__PrivateKey` | PEM content alternative to the file path. Multiline or literal newline escapes are supported. Local Compose passes this variable to the API. |
+| `GitHub__WebhookSecret` | Same high-entropy value as the GitHub App webhook secret |
+| `Auth__SigningKey` | Separate random signing key of at least 32 bytes |
+| `Auth__Issuer`, `Auth__Audience` | Defaults are `DevShield` and `DevShield.Api` |
+| `ConnectionStrings__DevShield` | Application PostgreSQL connection |
+| `Hangfire__Enabled`, `ConnectionStrings__Hangfire` | Set enabled to `true` and provide PostgreSQL storage to process the inbox |
+
+Apply migrations before the API starts. Expose the API and browser UI under the same HTTPS domain. The browser endpoints rely on Secure cookies and do not grant cross-origin CORS access. At each ingress proxy, suppress logging of callback/setup query strings and keep authorization and cookie headers out of logs. For public webhooks, verify the reverse proxy forwards the original body and GitHub headers.
+
+## API reference
+
+All authentication and repository endpoints are under `/api/v1`. The GitHub webhook route is `POST /api/webhooks/github`.
+
+| Request | Inputs and result |
+| --- | --- |
+| `GET /auth/github` | Start a browser navigation to GitHub with S256 PKCE. |
+| `GET /auth/github/callback` | GitHub supplies code and state. A valid login creates or loads the user and personal workspace, then redirects home with session cookies. A second authorization can complete installation binding. |
+| `GET /auth/me` | Current user and workspace memberships. |
+| `POST /auth/refresh`, `POST /auth/logout` | Same-origin requests with `X-DevShield-CSRF: 1`. Refresh rotates within a 14-day session family. Logout or reuse revokes the family and invalidates JWT-backed access. |
+| `GET /github/install-url?workspaceId=...` | Owner only. Include `X-DevShield-CSRF: 1`. Navigate the browser to the returned URL. Same-origin browser GETs may use Fetch Metadata in place of an Origin header. |
+| `GET /github/setup` | GitHub returns installation ID and state. DevShield initiates fresh GitHub OAuth to verify the same actor before binding. |
+| `GET /github/installations?workspaceId=...` | Owner-only installation inventory. |
+| `GET /github/installations/{id}/repositories?workspaceId=...` | Owner-only listing of repositories GitHub grants to this active installation. The route ID is DevShield's internal UUID. |
+| `POST /repositories` | Owner only. JSON includes `workspaceId`, `installationId` and numeric `gitHubRepositoryId`. Include the CSRF header. |
+| `GET /repositories?workspaceId=...` | Connected repositories visible to the caller, with optional cursor and page size. |
+| `GET /repositories/{id}?workspaceId=...` | Read a visible connected repository. |
+| `DELETE /repositories/{id}?workspaceId=...` | Owner-only disconnect. Keeps the historical identity and disables catalog access. |
+| `POST /repositories/{id}/sync?workspaceId=...` | Owner-only refresh of the repository's installation inventory. Include the CSRF header. Removed repositories remain disconnected until explicitly reconnected. |
+| `POST /api/webhooks/github` | Validate raw-body HMAC, deduplicate delivery IDs and persist normalized work. Unbound installations and unsupported events are acknowledged without queueing. |
+
+Access cookies last five minutes. The refresh cookie is HttpOnly, Secure and SameSite Strict. Serialize browser refresh requests so a legitimate parallel request cannot look like token reuse. Use a same-origin client with cookies and serialize refresh attempts across tabs. For browser testing, use the built-in console only to send same-origin API requests. Do not inspect or copy cookie values.
+
+## Live verification procedure
+
+1. Use an authorized HTTPS test origin, apply migrations and start the API with Hangfire enabled. Navigate to `/api/v1/auth/github` in the browser. Verify GitHub consent and confirm `/api/v1/auth/me` returns one personal workspace. Sign in again and verify it reuses the workspace.
+2. From the same-origin browser, request the installation URL with the workspace UUID and CSRF header. Follow the returned URL, select the test repository, and complete the follow-up OAuth authorization. Confirm one installation is bound and that the list contains only repositories selected in GitHub.
+3. Connect the repository, verify its detail and list views, then open and push to a same-repository PR. In the App's **Advanced → Recent deliveries**, locate the signed pull request request and its successful acknowledgement. Verify the worker creates a queued analysis run for the current head and reuses the logical run on redelivery.
+4. Run an existing scoped GitHub-hosted workflow on the test repo and check that the completion webhook yields a workflow observation. Workflow observations are provider metadata for later regression verification. They do not establish trusted test results.
+5. Remove the test repository from the installation or uninstall the test App from that account. Verify access is revoked, then redeliver the event and verify that the state remains unchanged. Test logout and verify a subsequent request to `/auth/me` returns 401.
+6. Save actual delivery IDs, HTTP statuses and redacted logs in the competition evidence. Keep OAuth codes, GitHub tokens, app keys and session cookies out of evidence.
+
+The recurrent Hangfire inbox job runs once per minute and retries provider failures with backoff. Intake applies cheap revocations immediately when the installation lock is available, otherwise the worker reconciles them. PR jobs create durable queued inputs for later analysis. They do not execute repository code or publish fabricated findings. Live GitHub testing requires a registered App, credentials and an HTTPS endpoint reachable by GitHub.

@@ -2,12 +2,12 @@
 
 | Phase | Status |
 | --- | --- |
-| Architecture and evidence setup | Approved to start through the maintainer's implementation request |
-| Foundation | Implemented. Native smoke checks passed. Compose runtime pending. |
-| Identity | Pending |
+| Architecture and evidence setup | Initial design used for foundation. Detailed architecture and MVP scope await approval. |
+| Foundation | Backend schema and infrastructure implemented. PostgreSQL tests and native Hangfire smoke checks passed. Compose runtime pending. |
+| Identity and GitHub integration | OAuth, sessions, installation, repository management and webhook intake implemented. Mocked PostgreSQL tests passed. Live GitHub verification awaits App configuration. |
 | IntentLock and CodeRipple | Pending |
 | Frontend, tests and demos | Pending |
 | CI, VPS and recovery | Pending |
 | Review and submission | Pending |
 
-Next phase is OAuth, JWT sessions, tenant membership and repository grants. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.
+The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.

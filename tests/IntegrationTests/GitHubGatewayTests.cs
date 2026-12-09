@@ -1,0 +1,118 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using DevShield.Application;
+using DevShield.Infrastructure.GitHub;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+
+namespace DevShield.IntegrationTests;
+
+public sealed class GitHubGatewayTests
+{
+    [Fact]
+    public async Task SignsAppJwtAndCachesInstallationTokenAcrossBoundedRepositoryPages()
+    {
+        using var rsa = RSA.Create(2048);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var requests = new ProviderHandler(rsa);
+        var gateway = new GitHubGateway(new ClientFactory(requests), Config(rsa), cache, TimeProvider.System);
+
+        var uri = new Uri(gateway.AuthorizationUrl("fixture", "verifier"));
+        var oauth = QueryHelpers.ParseQuery(uri.Query);
+        Assert.Equal("S256", oauth["code_challenge_method"]);
+        Assert.Equal(43, oauth["code_challenge"].ToString().Length);
+        Assert.Equal("fixture", oauth["state"]);
+
+        var first = await gateway.RepositoriesAsync(201, default);
+        var second = await gateway.RepositoriesAsync(201, default);
+
+        Assert.Equal([301L, 302L], first.Select(row => row.Id));
+        Assert.Equal(first, second);
+        Assert.Equal(1, requests.TokenRequests);
+        Assert.Equal(4, requests.RepositoryRequests);
+        gateway.Invalidate(201);
+        await gateway.RepositoriesAsync(201, default);
+        Assert.Equal(2, requests.TokenRequests);
+    }
+
+    [Fact]
+    public async Task RateLimitedProviderHonorsCooldownWithoutCallingGitHubAgain()
+    {
+        using var rsa = RSA.Create(2048);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var handler = new ProviderHandler(rsa) { RateLimited = true };
+        var gateway = new GitHubGateway(new ClientFactory(handler), Config(rsa), cache, TimeProvider.System);
+        var limited = await Assert.ThrowsAsync<GitHubUnavailableException>(() => gateway.RepositoriesAsync(201, default));
+        Assert.Equal(TimeSpan.FromSeconds(120), limited.RetryAfter);
+        await Assert.ThrowsAsync<GitHubUnavailableException>(() => gateway.RepositoriesAsync(201, default));
+        Assert.Equal(1, handler.TokenRequests);
+    }
+
+    private static IConfiguration Config(RSA rsa) => new ConfigurationBuilder().AddInMemoryCollection(
+        new Dictionary<string, string?>
+        {
+            ["GitHub:PublicOrigin"] = "https://devshield.test",
+            ["GitHub:AppId"] = "5",
+            ["GitHub:ClientId"] = "fixture",
+            ["GitHub:PrivateKey"] = rsa.ExportPkcs8PrivateKeyPem()
+        }).Build();
+
+    private sealed class ClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class ProviderHandler(RSA rsa) : HttpMessageHandler
+    {
+        public int TokenRequests { get; private set; }
+        public int RepositoryRequests { get; private set; }
+        public bool RateLimited { get; init; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("api.github.com", request.RequestUri!.Host);
+            var token = request.Headers.Authorization!.Parameter!;
+            if (request.RequestUri.AbsolutePath.EndsWith("/access_tokens", StringComparison.Ordinal))
+            {
+                TokenRequests++;
+                var parts = token.Split('.');
+                Assert.Equal(3, parts.Length);
+                Assert.True(rsa.VerifyData(Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"),
+                    WebEncoders.Base64UrlDecode(parts[2]), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+                if (RateLimited)
+                {
+                    var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                    limited.Headers.RetryAfter = new(TimeSpan.FromSeconds(120));
+                    return Task.FromResult(limited);
+                }
+
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+                {
+                    Content = JsonContent.Create(new { token = "fixture-installation",
+                        expires_at = DateTimeOffset.UtcNow.AddHours(1) })
+                });
+            }
+
+            Assert.Equal("fixture-installation", token);
+            RepositoryRequests++;
+            var page = QueryHelpers.ParseQuery(request.RequestUri.Query)["page"] == "1" ? 1 : 2;
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    repositories = new[] { new { id = 300 + page, full_name = $"fixture/{page}",
+                        default_branch = "main", @private = true } }
+                })
+            };
+            if (page == 1)
+            {
+                response.Headers.Add("Link", """<https://example.invalid/untrusted-target>; rel="next" """);
+            }
+
+            return Task.FromResult(response);
+        }
+    }
+}

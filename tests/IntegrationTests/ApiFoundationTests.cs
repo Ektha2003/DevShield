@@ -1,0 +1,84 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using DevShield.Application;
+using Microsoft.IdentityModel.Tokens;
+
+namespace DevShield.IntegrationTests;
+
+public sealed class ApiFoundationTests
+{
+    [Fact]
+    public async Task DevelopmentOpenApiDescribesTheVersionedRepositoryRoutes()
+    {
+        await using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(host => host.UseEnvironment("Development"));
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/openapi/v1.json");
+
+        response.EnsureSuccessStatusCode();
+        var document = await response.Content.ReadAsStringAsync();
+        Assert.Contains("/api/v1/tenants/{workspaceId}/repositories", document);
+    }
+
+    [Fact]
+    public async Task RepositoryRouteRequiresAuthenticationAndValidatesPagination()
+    {
+        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+        {
+            host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Auth:SigningKey"] = secret }));
+            host.ConfigureServices(services => services.AddSingleton<IGitHubSessionStore, ActiveSession>());
+        });
+        using var client = factory.CreateClient();
+        var route = $"/api/v1/tenants/{Guid.NewGuid()}/repositories?pageSize=101";
+
+        using var unauthorized = await client.GetAsync(route);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+
+        var token = new JwtSecurityToken(
+            issuer: "DevShield",
+            audience: "DevShield.Api",
+            claims: [new Claim("sub", Guid.NewGuid().ToString()), new Claim("sid", Guid.NewGuid().ToString())],
+            expires: DateTime.UtcNow.AddMinutes(1),
+            signingCredentials: new SigningCredentials(
+                new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(secret)), SecurityAlgorithms.HmacSha256));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", new JwtSecurityTokenHandler().WriteToken(token));
+        using var invalid = await client.GetAsync(route);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal("application/problem+json", invalid.Content.Headers.ContentType?.MediaType);
+        var problem = await invalid.Content.ReadFromJsonAsync<ValidationBody>();
+        Assert.NotNull(problem);
+        Assert.Contains("pageSize", problem.Errors.Keys);
+    }
+
+    private sealed record ValidationBody(Dictionary<string, string[]> Errors);
+
+    private sealed class ActiveSession : IGitHubSessionStore
+    {
+        public Task<bool> IsActiveAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+
+        public Task<SessionGrant> SignInAsync(GitHubIdentity identity, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<SessionGrant?> RotateAsync(string refreshToken, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task RevokeAsync(string refreshToken, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<SignedInUser?> FindUserAsync(Guid userId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+}

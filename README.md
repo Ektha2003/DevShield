@@ -2,7 +2,7 @@
 
 DevShield analyzes what a pull request is allowed to change and what else the change may affect. IntentLock verifies approved intent and policy. CodeRipple traces dependencies and evaluates compatibility.
 
-Architecture work is approved for implementation. The local foundation includes a React shell, .NET 10 API, PostgreSQL migration and health endpoint.
+The local foundation includes a React shell and the .NET 10 backend. See the [backend schema and setup guide](docs/backend-foundation.md) for the application migrations, API and worker configuration. The [detailed architecture and MVP proposal](docs/planning/README.md) records the broader product scope.
 
 ## Run locally
 
@@ -36,6 +36,8 @@ npm --prefix frontend run build
 | --- | --- |
 | Product requirements | [Requirements](docs/product-requirements.md) |
 | System and analysis design | [Architecture](docs/system-architecture.md) |
+| Implemented backend foundation | [Schema and setup](docs/backend-foundation.md) |
+| GitHub OAuth and App | [Registration and live verification](docs/github-app-setup.md) |
 | Persistence | [Database design](docs/database-design.md) |
 | HTTP and events | [API specification](docs/api-specification.md) |
 | UI | [Frontend inventory](docs/frontend-pages.md) |

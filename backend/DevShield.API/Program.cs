@@ -1,31 +1,71 @@
+using DevShield.Api;
 using DevShield.Infrastructure;
+using Hangfire;
 using Microsoft.EntityFrameworkCore;
 
-var migrate = args is ["migrate"];
-var builder = WebApplication.CreateBuilder(migrate ? [] : args);
-builder.Services.AddProblemDetails();
+var command = args is ["migrate"] or ["seed"] ? args[0] : null;
+var builder = WebApplication.CreateBuilder(command is null ? args : []);
 var connectionString = builder.Configuration.GetConnectionString("DevShield");
-builder.Services.AddDbContext<DevShieldDbContext>(options => options.UseNpgsql(connectionString));
-builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", timeout: TimeSpan.FromSeconds(5));
+builder.Services.AddDevShieldPersistence(connectionString);
+builder.Services.AddDevShieldApi(builder.Configuration);
+builder.Services.AddGitHubIntegration();
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+if (command is null)
+{
+    builder.Services.AddDevShieldJobs(builder.Configuration, builder.Environment);
+}
 
 var app = builder.Build();
-
-if (migrate)
+if (command is not null)
 {
     if (string.IsNullOrWhiteSpace(connectionString))
     {
-        throw new InvalidOperationException("ConnectionStrings:DevShield is required for migrations.");
+        throw new InvalidOperationException("ConnectionStrings:DevShield is required.");
     }
 
     await using var scope = app.Services.CreateAsyncScope();
-    var database = scope.ServiceProvider.GetRequiredService<DevShieldDbContext>();
-    await database.Database.MigrateAsync();
+    var database = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+    if (command == "migrate")
+    {
+        await database.Database.MigrateAsync(cancellation.Token);
+    }
+    else if (app.Environment.IsDevelopment())
+    {
+        await DevelopmentSample.SeedAsync(database, cancellation.Token);
+    }
+    else
+    {
+        throw new InvalidOperationException("Sample data is available only in Development.");
+    }
+
     return;
 }
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-app.MapHealthChecks("/health");
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/hubs") &&
+        context.Request.Headers.TryGetValue("Origin", out var origin) &&
+        !GitHubAuthRoutes.IsAllowedOrigin(origin.ToString(), app.Configuration))
+    {
+        await Results.Problem(statusCode: 403).ExecuteAsync(context);
+        return;
+    }
+
+    await next(context);
+});
+app.UseAuthentication();
+app.UseRateLimiter();
+app.UseAuthorization();
+app.MapDevShieldApi();
+app.MapGitHubIntegration();
+if (app.Configuration.GetValue<bool>("Hangfire:Enabled"))
+{
+    app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<GitHubDeliveryJob>(
+        GitHubDeliveryJob.JobId, job => job.DrainAsync(CancellationToken.None), Cron.Minutely);
+}
 await app.RunAsync();
 
 public partial class Program;
