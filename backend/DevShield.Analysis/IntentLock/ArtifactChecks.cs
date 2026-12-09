@@ -166,7 +166,7 @@ internal static class ArtifactChecks
         node is null ? "" : string.Join(";", node.DescendantTokens().Select(token =>
             $"{token.RawKind}:{token.ValueText.Length}:{token.ValueText}"));
 
-    private static JsonNode? Parse(string value, string path, CancellationToken token)
+    internal static JsonNode? Parse(string value, string path, CancellationToken token)
     {
         if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
         {

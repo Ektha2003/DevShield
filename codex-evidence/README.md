@@ -4,8 +4,8 @@
 | --- | --- | --- |
 | Understand | Actual prompts and requirements decisions | [Detailed planning research](01-understand/README.md), [initial architecture](01-architecture.md) |
 | Plan | Design, acceptance gates and approval | [Detailed planning](02-plan/README.md), [initial architecture](01-architecture.md) |
-| Build | Implementation, changed files and commits | [IntentLock](06-intent-lock.md), [Repository scanning](05-repository-scanning.md), [GitHub integration](04-github-integration.md), [backend foundation](03-backend-foundation.md), [local foundation](02-foundation.md) |
-| Test | Commands, fixtures, results and CI links | [IntentLock](06-intent-lock.md), [Repository scanning](05-repository-scanning.md), [GitHub integration](04-github-integration.md), [backend foundation](03-backend-foundation.md), [local foundation](02-foundation.md) |
+| Build | Implementation, changed files and commits | [CodeRipple](07-code-ripple.md), [IntentLock](06-intent-lock.md), [Repository scanning](05-repository-scanning.md), [GitHub integration](04-github-integration.md), [backend foundation](03-backend-foundation.md), [local foundation](02-foundation.md) |
+| Test | Commands, fixtures, results and CI links | [CodeRipple](07-code-ripple.md), [IntentLock](06-intent-lock.md), [Repository scanning](05-repository-scanning.md), [GitHub integration](04-github-integration.md), [backend foundation](03-backend-foundation.md), [local foundation](02-foundation.md) |
 | Review | Findings, fixes and human approval | Pending human review |
 | Document | Design, runbooks and demo instructions | [Architecture phase](01-architecture.md), [foundation](02-foundation.md) |
 | Ship | Release digests, smoke checks and recovery logs | Pending deployment |

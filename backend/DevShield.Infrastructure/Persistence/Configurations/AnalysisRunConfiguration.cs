@@ -23,6 +23,8 @@ internal sealed class AnalysisRunConfiguration : IEntityTypeConfiguration<Analys
         builder.Property(item => item.IntentVerdict).HasMaxLength(24);
         builder.Property(item => item.IntentInputsJson).HasColumnType("jsonb");
         builder.Property(item => item.IntentEvidenceJson).HasColumnType("jsonb");
+        builder.Property(item => item.ImpactInputsJson).HasColumnType("jsonb");
+        builder.Property(item => item.ImpactResultJson).HasColumnType("jsonb");
         builder.HasIndex(item => new { item.AnalyzerVersion, item.Status, item.LeaseUntilUtc });
         builder.HasAlternateKey(item => new { item.WorkspaceId, item.RepositoryId, item.Id });
         builder.HasIndex(item => new { item.PullRequestId, item.InputFingerprint }).IsUnique();

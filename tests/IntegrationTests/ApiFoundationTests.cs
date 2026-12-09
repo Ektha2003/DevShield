@@ -27,6 +27,8 @@ public sealed class ApiFoundationTests
         response.EnsureSuccessStatusCode();
         var document = await response.Content.ReadAsStringAsync();
         Assert.Contains("/api/v1/tenants/{workspaceId}/repositories", document);
+        Assert.Contains("/api/v1/pull-requests/{id}/analyse-impact", document);
+        Assert.Contains("/api/v1/analyses/{id}/dependency-graph", document);
     }
 
     [Fact]

@@ -15,6 +15,7 @@ public sealed class ApplicationDbContext(
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<GitHubInstallation> GitHubInstallations => Set<GitHubInstallation>();
     public DbSet<Repository> Repositories => Set<Repository>();
+    public DbSet<ConsumerMapping> ConsumerMappings => Set<ConsumerMapping>();
     public DbSet<RepositoryGrant> RepositoryGrants => Set<RepositoryGrant>();
     public DbSet<RepositoryScan> RepositoryScans => Set<RepositoryScan>();
     public DbSet<RepositoryScanFile> RepositoryScanFiles => Set<RepositoryScanFile>();

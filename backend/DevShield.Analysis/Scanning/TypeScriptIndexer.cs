@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using DevShield.Application.CodeRipple;
 using DevShield.Application.Scanning;
 
 namespace DevShield.Analysis.Scanning;
@@ -112,7 +113,16 @@ public sealed class TypeScriptIndexer(string? toolPath)
 
         if (call.Target.StartsWith('/') && !call.Target.StartsWith("//", StringComparison.Ordinal))
         {
-            var route = call.Target.Split('?', '#')[0];
+            var route = EndpointIdentity.Route(call.Target.Split('?', '#')[0]);
+            if (route is null)
+            {
+                graph.Limitations.Add("unsupported-api-target");
+                return;
+            }
+
+            var callKey = $"http-call:{call.Path}:{call.Method}:{route}";
+            graph.Node(new IndexedNode(callKey, "HttpCall", $"{call.Method} {route}", call.Path, 0, "Syntax"));
+            graph.Edge(call.Source, callKey, "CallsApi", "Syntax");
             var matching = graph.Endpoints.Where(endpoint => endpoint.Route == route && endpoint.Method == call.Method)
                 .ToArray();
             if (matching.Length == 1)

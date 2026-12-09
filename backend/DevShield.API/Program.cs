@@ -11,6 +11,7 @@ builder.Services.AddDevShieldApi(builder.Configuration);
 builder.Services.AddGitHubIntegration();
 builder.Services.AddRepositoryScanning(builder.Configuration);
 builder.Services.AddIntentLock();
+builder.Services.AddCodeRipple();
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 if (command is null)
 {
@@ -65,6 +66,7 @@ app.MapDevShieldApi();
 app.MapGitHubIntegration();
 app.MapRepositoryScanning();
 app.MapIntentLock();
+app.MapCodeRipple();
 if (app.Configuration.GetValue<bool>("Hangfire:Enabled"))
 {
     app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<GitHubDeliveryJob>(
@@ -73,6 +75,8 @@ if (app.Configuration.GetValue<bool>("Hangfire:Enabled"))
         RepositoryScanJob.JobId, job => job.DrainAsync(CancellationToken.None), Cron.Minutely);
     app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<IntentLockJob>(
         IntentLockJob.JobId, job => job.DrainAsync(CancellationToken.None), Cron.Minutely);
+    app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<CodeRippleJob>(
+        CodeRippleJob.JobId, job => job.DrainAsync(CancellationToken.None), Cron.Minutely);
 }
 await app.RunAsync();
 

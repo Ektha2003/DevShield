@@ -23,7 +23,7 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
         ValidateSha(targetBase);
         ValidateSha(head);
         var prefix = IntentPrefix(fullName);
-        var token = await IssueIntentTokenAsync(installationId, repositoryId, cancellationToken);
+        var token = await IssueIntentTokenAsync(installationId, repositoryId, cancellationToken, includeActions: false);
         var current = await GetAsync<IntentPull>($"{prefix}/pulls/{number}", token, cancellationToken);
         if (current.State != "open" || current.Draft || current.Head.Repo?.Id != repositoryId || current.Number != number)
         {
@@ -174,13 +174,20 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
         string.Equals(expected, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(artifact.Text!))),
             StringComparison.OrdinalIgnoreCase);
 
-    private async Task<string> IssueIntentTokenAsync(long installation, long repository, CancellationToken cancellationToken)
+    private async Task<string> IssueIntentTokenAsync(long installation, long repository, CancellationToken cancellationToken,
+        bool includeActions = true)
     {
+        var permissions = new Dictionary<string, string> { ["contents"] = "read", ["pull_requests"] = "read" };
+        if (includeActions)
+        {
+            permissions.Add("actions", "read");
+        }
+
         using var response = await SendAsync(HttpMethod.Post, ApiUrl($"app/installations/{installation}/access_tokens"),
             await SignAppJwtAsync(cancellationToken), JsonContent.Create(new
             {
                 repository_ids = new[] { repository },
-                permissions = new { contents = "read", pull_requests = "read", actions = "read" }
+                permissions
             }), cancellationToken);
         var result = await ReadAsync<InstallationToken>(response, cancellationToken);
         return string.IsNullOrWhiteSpace(result.Token) || result.ExpiresAt <= time.GetUtcNow().AddMinutes(2)

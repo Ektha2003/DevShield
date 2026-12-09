@@ -220,6 +220,9 @@ public sealed class AnalysisRun : RepositoryEntity
     public DateTimeOffset? LeaseUntilUtc { get; set; }
     public Guid? LeaseId { get; set; }
     public int IntentAttempts { get; set; }
+    public string? ImpactInputsJson { get; init; }
+    public string? ImpactResultJson { get; set; }
+    public int ImpactAttempts { get; set; }
 }
 
 public sealed class AnalysisFinding : RepositoryEntity

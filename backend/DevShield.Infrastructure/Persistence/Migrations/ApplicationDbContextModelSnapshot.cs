@@ -162,6 +162,18 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("head_sha");
 
+                    b.Property<int>("ImpactAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("impact_attempts");
+
+                    b.Property<string>("ImpactInputsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("impact_inputs_json");
+
+                    b.Property<string>("ImpactResultJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("impact_result_json");
+
                     b.Property<string>("InputFingerprint")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -524,6 +536,74 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("code_symbols", (string)null);
+                });
+
+            modelBuilder.Entity("DevShield.Domain.ConsumerMapping", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ConsumerPath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("consumer_path");
+
+                    b.Property<Guid>("ConsumerRepositoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consumer_repository_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("method");
+
+                    b.Property<DateTimeOffset?>("RemovedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at_utc");
+
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("repository_id");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("route");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("WorkspaceId", "ConsumerRepositoryId");
+
+                    b.HasIndex("WorkspaceId", "RepositoryId", "ConsumerRepositoryId", "Method", "Route", "ConsumerPath")
+                        .IsUnique()
+                        .HasFilter("removed_at_utc IS NULL");
+
+                    b.ToTable("consumer_mappings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_consumer_mappings_distinct_repositories", "repository_id <> consumer_repository_id");
+                        });
                 });
 
             modelBuilder.Entity("DevShield.Domain.DependencyEdge", b =>
@@ -2194,6 +2274,29 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("WorkspaceId", "RepositoryId", "RepositoryScanId")
                         .HasPrincipalKey("WorkspaceId", "RepositoryId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DevShield.Domain.ConsumerMapping", b =>
+                {
+                    b.HasOne("DevShield.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DevShield.Domain.Repository", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "ConsumerRepositoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DevShield.Domain.Repository", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "RepositoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

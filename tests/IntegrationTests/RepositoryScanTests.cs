@@ -76,9 +76,10 @@ public sealed class RepositoryScanTests
         Assert.Contains(graph.Edges, edge => edge.Kind == "Imports");
         Assert.Contains(graph.Edges, edge => edge.Kind == "Calls" && edge.EvidenceKind == "Semantic");
         Assert.Contains(graph.Edges, edge => edge.Kind == "ConsumesApi" && edge.EvidenceKind == "Static");
+        Assert.Contains(graph.Nodes, node => node.Kind == "HttpCall" && node.Label == "GET /api/Orders/list");
         Assert.Contains(graph.Nodes, node => node.Kind == "ExternalApiConsumer" && node.Label == "https://example.com");
         Assert.DoesNotContain(graph.Nodes, node => node.Label?.Contains("fixture=omit", StringComparison.Ordinal) == true);
-        var endpoint = Assert.Single(graph.Nodes, node => node.Label == "GET /api/Orders/list");
+        var endpoint = Assert.Single(graph.Nodes, node => node.Kind == "ApiEndpoint" && node.Label == "GET /api/Orders/list");
         var impact = (await queries.GraphAsync(workspace.Id, repository.Id, first.Id, endpoint.Id, 2, 20, default))!;
         Assert.Contains(impact.Nodes, node => node.Kind == "ReactComponent");
 

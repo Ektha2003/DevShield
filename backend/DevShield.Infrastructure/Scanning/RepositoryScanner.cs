@@ -42,7 +42,7 @@ public sealed class RepositoryScanner(ApplicationDbContext database, IRepository
             throw new GitHubAuthorizationException();
         }
 
-        var version = "index-v1-" + AnalysisInputFingerprint.Compute([JsonSerializer.Serialize(limits, Json)])[..16];
+        var version = RepositoryGraphIndexer.Version + "-" + AnalysisInputFingerprint.Compute([JsonSerializer.Serialize(limits, Json)])[..16];
         await using var transaction = await database.Database.BeginTransactionAsync(token);
         await IntegrationLocks.LockAsync(database, $"scan-queue:{repository}", token);
         if (await catalog.FindAsync(user, workspace, repository, token) is null ||
@@ -137,22 +137,16 @@ public sealed class RepositoryScanner(ApplicationDbContext database, IRepository
                 scan.DefaultBranch!, scan.CommitSha, scan.TreeSha!, scan.RepositorySizeKiB);
             snapshot = await source.ReadAsync(provider.InstallationId, pin, limits, token);
             await ProgressAsync(scan, lease, 45, token);
-            graph = CreateGraph(snapshot, pin.FullName);
-            ProjectIndexer.Index(snapshot.Files, graph, token);
-            new CSharpIndexer().Index(snapshot.Files, graph, token);
-            var openApi = new OpenApiIndexer();
-            foreach (var file in snapshot.Files.Where(file => file.Kind == "OpenApi"))
-            {
-                openApi.Index(file, graph, token);
-            }
+            graph = RepositoryGraphIndexer.Inventory(snapshot, pin.FullName, limits);
+            RepositoryGraphIndexer.IndexServer(snapshot, graph, token);
 
             await ProgressAsync(scan, lease, 75, token);
-            await typeScript.IndexAsync(snapshot.Files, graph, limits, token);
+            await new RepositoryGraphIndexer(typeScript).IndexClientAsync(snapshot, graph, limits, token);
             await StoreAsync(scan, lease, snapshot, graph, token);
         }
         catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested && deadline.IsCancellationRequested)
         {
-            graph ??= CreateGraph(snapshot, scan.RepositoryName ?? "Repository");
+            graph ??= RepositoryGraphIndexer.Inventory(snapshot, scan.RepositoryName ?? "Repository", limits);
             graph.Limitations.Add("scan-time-limit");
             await StoreAsync(scan, lease, snapshot, graph, stoppingToken);
         }
@@ -269,31 +263,6 @@ public sealed class RepositoryScanner(ApplicationDbContext database, IRepository
         await database.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
         await NotifyAsync(scan, 100, current.Status, token);
-    }
-
-    private ScanGraphBuilder CreateGraph(SourceSnapshot snapshot, string repository)
-    {
-        var graph = new ScanGraphBuilder(limits);
-        graph.Limitations.UnionWith(snapshot.Limitations);
-        graph.Node(new IndexedNode("repo", "Repository", repository, null, 0, "Inventory"));
-        var sources = snapshot.Files.Where(file => file.Text is not null).ToArray();
-        var projects = sources.Where(file => file.Kind == "Project").Select(file => file.Path).ToArray();
-        foreach (var project in projects)
-        {
-            var key = ScanGraphBuilder.Project(project);
-            graph.Node(new IndexedNode(key, "Project", project, project, 0, "Inventory"));
-            graph.Edge("repo", key, "Contains", "Inventory");
-        }
-
-        foreach (var file in sources)
-        {
-            var key = ScanGraphBuilder.File(file.Path);
-            var project = CSharpIndexer.ProjectFor(file.Path, projects);
-            graph.Node(new IndexedNode(key, "File", file.Path, file.Path, 0, "Inventory"));
-            graph.Edge(project is null ? "repo" : ScanGraphBuilder.Project(project), key, "Contains", "Inventory");
-        }
-
-        return graph;
     }
 
     private async Task ProgressAsync(RepositoryScan scan, Guid lease, int progress, CancellationToken token)
