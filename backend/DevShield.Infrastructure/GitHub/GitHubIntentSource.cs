@@ -27,13 +27,13 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
         var current = await GetAsync<IntentPull>($"{prefix}/pulls/{number}", token, cancellationToken);
         if (current.State != "open" || current.Draft || current.Head.Repo?.Id != repositoryId || current.Number != number)
         {
-            return new IntentWork(targetBase, targetBase, head, [], false, "Unsupported or closed pull request.");
+            return new IntentWork(targetBase, targetBase, head, [], false, "Unsupported or closed pull request.", RevisionUnavailable: true);
         }
 
         if (current.Base.Sha != targetBase || current.Head.Sha != head ||
             (targetBranch is not null && current.Base.Ref != targetBranch))
         {
-            return new IntentWork(targetBase, targetBase, head, [], false, "The pull request changed after this run was queued.");
+            return new IntentWork(targetBase, targetBase, head, [], false, "The pull request changed after this run was queued.", RevisionUnavailable: true);
         }
 
         // The compare endpoint binds file names and patches to immutable revisions, unlike the live PR files endpoint.
@@ -159,9 +159,25 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
                 run.Id, run.Attempt);
         }
 
-        return new TestProof(match.Conclusion switch { "success" => "pass", "failure" => "fail", _ => "unknown" },
+        var proof = new TestProof(match.Conclusion switch { "success" => "pass", "failure" => "fail", _ => "unknown" },
             $"GitHub reports the selected job's conclusion as {KnownConclusion(match.Conclusion)}.",
             run.Id, run.Attempt, match.Id);
+        if (selector.ArtifactName is not { } artifactName || proof.Status == "unknown")
+        {
+            return proof;
+        }
+
+        var artifact = await ReadApprovedArtifactAsync(prefix, token, repositoryId, work.HeadSha, run, match,
+            artifactName, cancellationToken);
+        if (artifact is null || (proof.Status == "pass" && artifact.Failed != 0) ||
+            (proof.Status == "fail" && artifact.Failed == 0))
+        {
+            return proof.Status == "fail"
+                ? proof with { Reason = "The trusted job failed. Its configured artifact did not validate." }
+                : proof with { Status = "unknown", Reason = "The configured result artifact did not validate." };
+        }
+
+        return proof with { Artifact = artifact };
     }
 
     private static string KnownConclusion(string? conclusion) => conclusion switch

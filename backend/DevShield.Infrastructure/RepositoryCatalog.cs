@@ -35,7 +35,7 @@ internal sealed class RepositoryCatalog(ApplicationDbContext database) : IReposi
          select new AnalysisRunSummary(run.Id, repository.Id, run.HeadSha, run.Status))
         .SingleOrDefaultAsync(cancellationToken);
 
-    private IQueryable<Repository> VisibleRepositories(Guid userId, Guid workspaceId) =>
+    internal IQueryable<Repository> VisibleRepositories(Guid userId, Guid workspaceId) =>
         database.Repositories.AsNoTracking().Where(repository =>
             repository.WorkspaceId == workspaceId &&
             repository.Status == RepositoryStatus.Connected &&

@@ -10,6 +10,7 @@ internal sealed class RegressionTestResultConfiguration : IEntityTypeConfigurati
     public void Configure(EntityTypeBuilder<RegressionTestResult> builder)
     {
         ConfigureEntity(builder, "regression_test_results");
+        builder.Property(item => item.ArtifactJson).HasColumnType("jsonb");
         builder.HasOne<Workspace>().WithMany()
             .HasForeignKey(item => item.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Repository>().WithMany()

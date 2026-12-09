@@ -2,12 +2,13 @@ using System.Text.Json;
 using DevShield.Application;
 using DevShield.Domain;
 using DevShield.Infrastructure.IntentLock;
+using DevShield.Infrastructure.Pipeline;
 using Microsoft.EntityFrameworkCore;
 
 namespace DevShield.Infrastructure.GitHub;
 
 public sealed class GitHubWebhookProcessor(ApplicationDbContext database, InstallationService installations,
-    IGitHubGateway github, IntentRunQueue intentQueue, TimeProvider time)
+    IGitHubGateway github, IntentRunQueue intentQueue, PipelineQueue pipeline, TimeProvider time)
 {
     public const int MaxAttempts = 12;
 
@@ -59,7 +60,7 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
                             .OrderByDescending(item => item.UpdatedAtUtc).Take(20).ToListAsync(cancellationToken);
                         foreach (var pull in pulls)
                         {
-                            await intentQueue.EnqueueLockedAsync(pull, cancellationToken);
+                            await pipeline.EnqueueLockedAsync(pull, cancellationToken);
                         }
                     }
                 }
@@ -75,8 +76,8 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
     private async Task ProjectPullAsync(GitHubInstallation installation, Repository repository, int number,
         CancellationToken cancellationToken)
     {
-        var remote = await github.PullAsync(installation.GitHubInstallationId, repository.FullName, number, cancellationToken);
         await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repository.Id), cancellationToken);
+        var remote = await github.PullAsync(installation.GitHubInstallationId, repository.FullName, number, cancellationToken);
         var pull = await database.PullRequests.SingleOrDefaultAsync(item => item.WorkspaceId == repository.WorkspaceId &&
             item.RepositoryId == repository.Id && item.Number == number, cancellationToken);
         if (remote.HeadRepositoryId != repository.GitHubRepositoryId || remote.State != "open" || remote.Draft)
@@ -85,6 +86,7 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
             {
                 pull.ClosedAtUtc = time.GetUtcNow();
                 await intentQueue.InvalidateLockedAsync(pull, cancellationToken);
+                await pipeline.InvalidateLockedAsync(pull, cancellationToken);
             }
 
             return;
@@ -104,7 +106,7 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         pull.HeadSha = remote.HeadSha;
         pull.BaseBranch = remote.BaseBranch;
         pull.ClosedAtUtc = null;
-        await intentQueue.EnqueueLockedAsync(pull, cancellationToken);
+        await pipeline.EnqueueLockedAsync(pull, cancellationToken);
     }
 
     private async Task ProjectWorkflowAsync(Repository repository, WebhookWorkflow workflow,

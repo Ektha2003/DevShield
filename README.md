@@ -41,6 +41,7 @@ npm --prefix frontend run build
 | Repository scanning | [Scan setup, API and analysis boundaries](docs/repository-scanning.md) |
 | IntentLock | [Intent approval, rule configuration and evidence](docs/intent-lock.md) |
 | CodeRipple | [Impact analysis, contract comparison and provider mappings](docs/code-ripple.md) |
+| Unified PR analysis | [Pipeline, regression evidence and GitHub Checks](docs/pull-request-pipeline.md) and [checkout demo](demo-projects/checkout/README.md) |
 | Persistence | [Database design](docs/database-design.md) |
 | HTTP and events | [API specification](docs/api-specification.md) |
 | UI | [Frontend inventory](docs/frontend-pages.md) |
@@ -49,4 +50,4 @@ npm --prefix frontend run build
 | Delivery and verification | [Roadmap](docs/roadmap.md), [acceptance](docs/mvp-acceptance.md) and [progress](docs/progress.md) |
 | Competition | [Evidence](codex-evidence/README.md) |
 
-Tools, demo repositories and production workflows follow in their roadmap phases.
+Production delivery remains in the VPS and CI roadmap phases.

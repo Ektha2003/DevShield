@@ -104,6 +104,28 @@ public sealed class IntentRunProcessor(ApplicationDbContext database, IIntentGit
         }
         else
         {
+            PersistFindings(database, run, evaluation, findings);
+            PersistVerifiedTests(database, run, evaluation.Tests);
+            tracked.MergeBaseSha = evaluation.Work.MergeBaseSha;
+            tracked.IntentEvidenceJson = Evidence(evaluation);
+            var incomplete = findings.Any(item => item.Category == FindingCategory.IncompleteVerification);
+            tracked.Status = incomplete ? AnalysisStatus.Partial : AnalysisStatus.Completed;
+            tracked.IntentVerdict = findings.Any(item => item.OverrideId is null &&
+                    item.Category == FindingCategory.ConfirmedViolation) ? "Blocked" :
+                incomplete ? "Incomplete" : findings.Any(item => item.OverrideId is null &&
+                    item.Category == FindingCategory.PotentialImpact) ? "Review" : "Passed";
+        }
+
+        tracked.LeaseId = null;
+        tracked.LeaseUntilUtc = null;
+        tracked.FinishedAtUtc = time.GetUtcNow();
+        await database.SaveChangesAsync(token);
+        await transaction.CommitAsync(token);
+    }
+
+    internal static void PersistFindings(ApplicationDbContext database, AnalysisRun run, IntentEvaluation evaluation,
+        IReadOnlyList<IntentFinding> findings)
+    {
             foreach (var item in findings)
             {
                 database.AnalysisFindings.Add(new AnalysisFinding
@@ -128,9 +150,9 @@ public sealed class IntentRunProcessor(ApplicationDbContext database, IIntentGit
                 });
             }
 
-            PersistVerifiedTests(run, evaluation.Tests);
-            tracked.MergeBaseSha = evaluation.Work.MergeBaseSha;
-            tracked.IntentEvidenceJson = JsonSerializer.Serialize(new
+    }
+
+    internal static string Evidence(IntentEvaluation evaluation) => JsonSerializer.Serialize(new
             {
                 comparisonComplete = evaluation.Work.Complete,
                 files = evaluation.Work.Files.Where(item => IntentValidation.CanonicalPath(item.Path)).Select(item => new
@@ -139,24 +161,11 @@ public sealed class IntentRunProcessor(ApplicationDbContext database, IIntentGit
                     previousPath = IntentValidation.CanonicalPath(item.PreviousPath) ? item.PreviousPath : null,
                     item.Status
                 }),
-                tests = evaluation.Tests.Select(pair => new { pair.Key.WorkflowId, pair.Key.Job, pair.Value })
+                tests = evaluation.Tests.Select(pair => new { pair.Key, pair.Value })
             }, IntentPolicyService.Json);
-            var incomplete = findings.Any(item => item.Category == FindingCategory.IncompleteVerification);
-            tracked.Status = incomplete ? AnalysisStatus.Partial : AnalysisStatus.Completed;
-            tracked.IntentVerdict = findings.Any(item => item.OverrideId is null &&
-                    item.Category == FindingCategory.ConfirmedViolation) ? "Blocked" :
-                incomplete ? "Incomplete" : findings.Any(item => item.OverrideId is null &&
-                    item.Category == FindingCategory.PotentialImpact) ? "Review" : "Passed";
-        }
 
-        tracked.LeaseId = null;
-        tracked.LeaseUntilUtc = null;
-        tracked.FinishedAtUtc = time.GetUtcNow();
-        await database.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
-    }
-
-    private void PersistVerifiedTests(AnalysisRun run, IReadOnlyDictionary<TestSelector, TestProof> tests)
+    internal static void PersistVerifiedTests(ApplicationDbContext database, AnalysisRun run,
+        IReadOnlyDictionary<TestSelector, TestProof> tests)
     {
         var verified = tests.Where(pair => pair.Value.Status is "pass" or "fail" &&
             pair.Value.RunId is > 0 && pair.Value.Attempt is > 0 && pair.Value.JobId is > 0);
@@ -176,7 +185,8 @@ public sealed class IntentRunProcessor(ApplicationDbContext database, IIntentGit
                 {
                     WorkspaceId = run.WorkspaceId, RepositoryId = run.RepositoryId, RegressionTestRunId = testRun.Id,
                     GitHubJobId = proof.JobId!.Value, JobName = selector.Job,
-                    Conclusion = proof.Status == "fail" ? CheckConclusion.Failure : CheckConclusion.Success
+                    Conclusion = proof.Status == "fail" ? CheckConclusion.Failure : CheckConclusion.Success,
+                    ArtifactJson = proof.Artifact is null ? null : JsonSerializer.Serialize(proof.Artifact, IntentPolicyService.Json)
                 });
             }
         }

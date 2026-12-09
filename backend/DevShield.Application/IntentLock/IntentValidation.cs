@@ -131,6 +131,12 @@ public static class IntentValidation
         }
 
         RequireText(test.Job, 255);
+        if (test.ArtifactName is { } artifact &&
+            (artifact.Length is < 1 or > 80 || artifact.Any(character =>
+                !(char.IsAsciiLetterOrDigit(character) || character is '-' or '_'))))
+        {
+            throw new IntentValidationException("Artifact names allow ASCII letters, digits, hyphens and underscores.");
+        }
     }
 
     public static void RequireText(string? value, int max)

@@ -144,6 +144,19 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("base_sha");
 
+                    b.Property<int>("CheckAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("check_attempts");
+
+                    b.Property<DateTimeOffset?>("CheckRetryAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("check_retry_at_utc");
+
+                    b.Property<string>("CheckState")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("check_state");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
@@ -210,6 +223,31 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("merge_base_sha");
 
+                    b.Property<int>("PipelineAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("pipeline_attempts");
+
+                    b.Property<string>("PipelineInputKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("pipeline_input_key");
+
+                    b.Property<string>("PipelineInputsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("pipeline_inputs_json");
+
+                    b.Property<int>("PipelineProgress")
+                        .HasColumnType("integer")
+                        .HasColumnName("pipeline_progress");
+
+                    b.Property<int?>("PipelineRiskLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("pipeline_risk_level");
+
+                    b.Property<string>("PipelineSummaryJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("pipeline_summary_json");
+
                     b.Property<int>("PolicyRevision")
                         .HasColumnType("integer")
                         .HasColumnName("policy_revision");
@@ -254,6 +292,8 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.HasIndex("AnalyzerVersion", "CheckRetryAtUtc", "CheckState");
 
                     b.HasIndex("AnalyzerVersion", "Status", "LeaseUntilUtc");
 
@@ -1412,6 +1452,10 @@ namespace DevShield.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("ArtifactJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("artifact_json");
 
                     b.Property<int?>("Conclusion")
                         .HasColumnType("integer")

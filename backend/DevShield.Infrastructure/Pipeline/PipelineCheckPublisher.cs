@@ -1,0 +1,181 @@
+using System.Text.Json;
+using DevShield.Application;
+using DevShield.Application.IntentLock;
+using DevShield.Application.Pipeline;
+using DevShield.Domain;
+using DevShield.Infrastructure.IntentLock;
+using DevShield.Infrastructure.GitHub;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace DevShield.Infrastructure.Pipeline;
+
+public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHubGateway github, IPipelineCheckGateway gateway,
+    IConfiguration configuration, TimeProvider time, ILogger<PipelineCheckPublisher> logger)
+{
+    private IQueryable<AnalysisRun> Pending(DateTimeOffset now) => database.AnalysisRuns.Where(run =>
+        run.AnalyzerVersion == PipelineQueue.Version && run.SupersededAtUtc == null && run.Status != AnalysisStatus.Queued &&
+        (run.CheckState == "Pending" || run.CheckState == "Retry") &&
+        (run.CheckRetryAtUtc == null || run.CheckRetryAtUtc <= now));
+
+    public Task<List<Guid>> DueAsync(CancellationToken token) => Pending(time.GetUtcNow()).AsNoTracking()
+        .OrderBy(run => run.UpdatedAtUtc).ThenBy(run => run.Id).Select(run => run.Id).Take(12).ToListAsync(token);
+
+    public async Task PublishAsync(Guid id, CancellationToken token)
+    {
+        var repositoryId = await Pending(time.GetUtcNow()).AsNoTracking().Where(item => item.Id == id)
+            .Select(item => (Guid?)item.RepositoryId).SingleOrDefaultAsync(token);
+        if (repositoryId is null)
+        {
+            return;
+        }
+
+        database.ChangeTracker.Clear();
+        await using var transaction = await database.Database.BeginTransactionAsync(token);
+        await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repositoryId.Value), token);
+        var run = await Pending(time.GetUtcNow()).SingleOrDefaultAsync(item => item.Id == id, token);
+        if (run is null)
+        {
+            return;
+        }
+
+        var inputs = JsonSerializer.Deserialize<PipelineInputs>(run.PipelineInputsJson!, PipelineQueue.Json)!;
+        var provider = await PipelineRepository.AccessAsync(database, run, inputs.TargetBranch, token);
+        if (provider is null)
+        {
+            run.CheckState = "Superseded";
+        }
+        else if (!configuration.GetValue("Checks:Enabled", true) || ReportOrigin() is not { } origin)
+        {
+            run.CheckState = "Disabled";
+        }
+        else
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(25));
+            try
+            {
+                var remote = await github.PullAsync(provider.Installation, provider.FullName, provider.PullNumber, deadline.Token);
+                if (remote.HeadRepositoryId != provider.Repository || remote.State != "open" || remote.Draft ||
+                    remote.HeadSha != run.HeadSha || remote.BaseSha != run.BaseSha || remote.BaseBranch != inputs.TargetBranch)
+                {
+                    run.CheckState = "Superseded";
+                }
+                else
+                {
+                    await SendAsync(run, provider, origin, deadline.Token);
+                }
+            }
+            catch (GitHubAuthorizationException)
+            {
+                Fail(run, null);
+            }
+            catch (Exception exception) when (!token.IsCancellationRequested)
+            {
+                logger.LogWarning("Check publishing for analysis {AnalysisId} encountered {ErrorType}", id, exception.GetType().Name);
+                Fail(run, (exception as GitHubUnavailableException)?.RetryAfter);
+            }
+        }
+
+        await database.SaveChangesAsync(token);
+        await transaction.CommitAsync(token);
+    }
+
+    private async Task SendAsync(AnalysisRun run, PipelineRepository.Provider provider, Uri origin, CancellationToken token)
+    {
+        var row = await database.GitHubCheckRuns.SingleOrDefaultAsync(item => item.WorkspaceId == run.WorkspaceId &&
+            item.RepositoryId == run.RepositoryId && item.HeadSha == run.HeadSha && item.Engine == "DevShield", token);
+        var ambiguous = await database.PullRequests.AsNoTracking().AnyAsync(item => item.WorkspaceId == run.WorkspaceId &&
+            item.RepositoryId == run.RepositoryId && item.HeadSha == run.HeadSha && item.Id != run.PullRequestId &&
+            item.ClosedAtUtc == null, token);
+        var report = PipelineQueue.View(run);
+        var risk = report.Summary?.Risk;
+        var running = run.Status == AnalysisStatus.Running && !ambiguous;
+        var conclusion = running ? null : ambiguous ? "failure" : Conclusion(run.Status, risk);
+        var annotations = conclusion is "failure" && !ambiguous
+            ? await AnnotationsAsync(run, token) : [];
+        var reportUrl = ambiguous ? origin.AbsoluteUri :
+            new Uri(origin, $"/api/v1/analyses/{run.Id}?workspaceId={run.WorkspaceId}").AbsoluteUri;
+        var summary = ambiguous ? "Multiple open pull requests share this commit. Required verification needs a separate head per pull request." :
+            running ? "DevShield is evaluating the approved intent, change impact, and required regression evidence." :
+            risk is null ? $"Analysis {run.Status}. Required verification is incomplete." :
+            $"Analysis {run.Status}. Risk {risk.Level}. Confirmed violations {risk.Confirmed}. Potential impacts {risk.Potential}. " +
+            $"Informational findings {risk.Informational}. Incomplete findings {risk.Incomplete}. " +
+            $"Required verification {(risk.RequiredVerificationPassed ? "passed" : risk.RequiredVerificationComplete ? "failed" : "incomplete")}.";
+        if (risk is not null && !ambiguous && !running)
+        {
+            summary += await FindingBreakdownAsync(run, token);
+        }
+
+        var checkId = await gateway.PublishAsync(new PipelineCheck(provider.Installation, provider.Repository, provider.FullName,
+            run.HeadSha, $"devshield:{provider.Repository}:{run.HeadSha}", reportUrl,
+            running ? "in_progress" : "completed", conclusion, summary, annotations, row?.GitHubCheckRunId), token);
+
+        if (row is null)
+        {
+            row = new GitHubCheckRun
+            {
+                WorkspaceId = run.WorkspaceId, RepositoryId = run.RepositoryId, AnalysisRunId = run.Id,
+                HeadSha = run.HeadSha, Engine = "DevShield"
+            };
+            database.GitHubCheckRuns.Add(row);
+        }
+
+        row.AnalysisRunId = run.Id;
+        row.GitHubCheckRunId = checkId;
+        row.Conclusion = conclusion is null ? null : Enum.Parse<CheckConclusion>(conclusion, ignoreCase: true);
+        run.CheckState = running ? "InProgress" : "Published";
+        run.CheckRetryAtUtc = null;
+    }
+
+    private async Task<string> FindingBreakdownAsync(AnalysisRun run, CancellationToken token)
+    {
+        var evidence = await database.AnalysisFindings.AsNoTracking().Where(item => item.WorkspaceId == run.WorkspaceId &&
+            item.RepositoryId == run.RepositoryId && item.AnalysisRunId == run.Id && item.OverrideId == null &&
+            (item.Category == FindingCategory.ConfirmedViolation || item.Category == FindingCategory.PotentialImpact))
+            .GroupBy(item => new { item.Engine, item.Category, item.Severity })
+            .Select(group => new { group.Key.Engine, group.Key.Category, group.Key.Severity, Count = group.Count() })
+            .OrderBy(item => item.Category).ThenByDescending(item => item.Severity).ThenBy(item => item.Engine)
+            .Take(12).ToListAsync(token);
+        return evidence.Count == 0 ? "" : "\n\n" + string.Join("\n", evidence.Select(item =>
+            $"- {item.Engine} · {item.Severity} · {item.Category} · {item.Count}"));
+    }
+
+    private static string Conclusion(AnalysisStatus status, PipelineRisk? risk) => status switch
+    {
+        AnalysisStatus.Cancelled => "cancelled",
+        AnalysisStatus.Failed => "failure",
+        _ when risk?.RequiredVerificationPassed != true => "failure",
+        _ when status == AnalysisStatus.Partial || risk.Confirmed + risk.Potential + risk.Informational > 0 => "neutral",
+        _ => "success"
+    };
+
+    private async Task<CheckAnnotation[]> AnnotationsAsync(AnalysisRun run, CancellationToken token)
+    {
+        var candidates = await database.AnalysisFindings.AsNoTracking().Where(item => item.WorkspaceId == run.WorkspaceId &&
+            item.RepositoryId == run.RepositoryId && item.AnalysisRunId == run.Id && item.HeadSha == run.HeadSha &&
+            item.Engine == "IntentLock" && item.Category == FindingCategory.ConfirmedViolation && item.OverrideId == null &&
+            item.Path != null && item.Line > 0 && (item.Summary == "The changed path is outside approved scope." ||
+                item.Summary == "The pull request touches a protected path."))
+            .OrderByDescending(item => item.Severity).ThenBy(item => item.Id).Take(50)
+            .Select(item => new { item.Path, item.Line, item.Summary }).ToListAsync(token);
+
+        // Only path findings use parsed head-side diff line numbers.
+        return candidates.Where(item => IntentValidation.CanonicalPath(item.Path))
+            .Select(item => new CheckAnnotation(item.Path!, item.Line!.Value, "failure", item.Summary))
+            .Distinct().Take(20).ToArray();
+    }
+
+    private void Fail(AnalysisRun run, TimeSpan? delay)
+    {
+        run.CheckAttempts++;
+        run.CheckState = run.CheckAttempts >= 6 ? "Failed" : "Retry";
+        run.CheckRetryAtUtc = run.CheckState == "Retry"
+            ? time.GetUtcNow() + (delay ?? TimeSpan.FromMinutes(Math.Pow(2, run.CheckAttempts - 1))) : null;
+    }
+
+    private Uri? ReportOrigin() => Uri.TryCreate(configuration["GitHub:PublicOrigin"], UriKind.Absolute, out var value) &&
+        value.Scheme == Uri.UriSchemeHttps && value.PathAndQuery == "/" && value.UserInfo.Length == 0 && value.Fragment.Length == 0
+            ? value : null;
+}

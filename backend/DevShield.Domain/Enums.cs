@@ -47,7 +47,8 @@ public enum FindingCategory
 {
     ConfirmedViolation,
     PotentialImpact,
-    IncompleteVerification
+    IncompleteVerification,
+    Informational
 }
 
 public enum IntentStatus

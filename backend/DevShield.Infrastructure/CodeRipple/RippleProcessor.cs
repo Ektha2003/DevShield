@@ -139,7 +139,7 @@ public sealed class RippleProcessor(ApplicationDbContext database, IIntentGitHub
             current.MergeBaseSha = comparison.MergeBaseSha;
             current.Status = result.Coverage.Length > 0 ? AnalysisStatus.Partial : AnalysisStatus.Completed;
             current.ImpactResultJson = JsonSerializer.Serialize(result, RippleQueue.Json);
-            AddFindings(run, comparison, result);
+            AddFindings(database, run, comparison, result);
         }
 
         current.LeaseId = null;
@@ -149,7 +149,7 @@ public sealed class RippleProcessor(ApplicationDbContext database, IIntentGitHub
         await transaction.CommitAsync(token);
     }
 
-    private void AddFindings(AnalysisRun run, IntentWork comparison, RippleResult result)
+    internal static void AddFindings(ApplicationDbContext database, AnalysisRun run, IntentWork comparison, RippleResult result)
     {
         foreach (var change in result.Changes.Where(item => item.Kind is "MethodSignatureChanged" or "MethodRemoved" or
             "ClassRemoved" or "DtoPropertyRemoved" or "DtoPropertyChanged" or "ControllerRouteChanged" or
@@ -160,11 +160,12 @@ public sealed class RippleProcessor(ApplicationDbContext database, IIntentGitHub
                 new { change.Symbol, change.PreviousPath }, "Review callers and run targeted consumer tests.");
         }
 
-        foreach (var change in result.ApiChanges.Where(item => item.Compatibility != ApiCompatibility.NonBreaking))
+        foreach (var change in result.ApiChanges)
         {
             var (category, severity, confidence) = change.Compatibility switch
             {
                 ApiCompatibility.Breaking => (FindingCategory.ConfirmedViolation, FindingSeverity.High, FindingConfidence.Confirmed),
+                ApiCompatibility.NonBreaking => (FindingCategory.Informational, FindingSeverity.Info, FindingConfidence.Confirmed),
                 ApiCompatibility.PotentiallyBreaking => (FindingCategory.PotentialImpact, FindingSeverity.Medium, FindingConfidence.Medium),
                 _ => (FindingCategory.IncompleteVerification, FindingSeverity.Medium, FindingConfidence.Unknown)
             };
@@ -183,7 +184,10 @@ public sealed class RippleProcessor(ApplicationDbContext database, IIntentGitHub
                 "Review the migration and affected clients against the deployed schema and representative data.");
         }
 
-        foreach (var item in result.Graph.Paths.Where(item => item.Distance > 0))
+        var localNodeIds = result.Graph.Nodes.Where(item => item.RepositoryId == run.RepositoryId)
+            .Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in result.Graph.Paths.Where(item => item.Distance > 0 &&
+            item.Steps.All(step => localNodeIds.Contains(step.SourceId) && localNodeIds.Contains(step.TargetId))))
         {
             Add("dependency:downstream", null, null, "An indexed or declared dependency leads from a changed node to a downstream consumer.",
                 FindingCategory.PotentialImpact, FindingSeverity.Medium, item.Confidence, "PotentialImpact",

@@ -1,0 +1,39 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Checkout demo", "version": "1.0.0" },
+  "paths": {
+    "/api/orders/checkout": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["subtotal", "discount"],
+                "properties": {
+                  "subtotal": { "type": "number" },
+                  "discount": { "type": "number" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Checkout total",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["total"],
+                  "properties": { "total": { "type": "number" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

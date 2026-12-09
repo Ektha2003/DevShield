@@ -6,7 +6,7 @@ namespace DevShield.Application.IntentLock;
 public sealed record IntentSeverity(FindingSeverity ScopeViolation = FindingSeverity.High,
     FindingSeverity ContractViolation = FindingSeverity.Critical, FindingSeverity RegressionFailure = FindingSeverity.Critical);
 
-public sealed record TestSelector(long WorkflowId, string WorkflowPath, string RecipeSha256, string Job);
+public sealed record TestSelector(long WorkflowId, string WorkflowPath, string RecipeSha256, string Job, string? ArtifactName = null);
 
 public sealed record IntentRuleSpec(ProtectionRuleType Type, string? Path = null, string? Selector = null,
     string? Method = null, TestSelector? Test = null, string? Assertion = null, JsonElement? Expected = null,
@@ -33,11 +33,12 @@ public sealed record PinnedOverride(Guid Id, string RuleId, string? Path);
 public sealed record IntentInputs(Guid? IntentVersionId, int PolicyVersion, bool BranchMismatch, IntentDefinition? Intent,
     PolicyRule[] Rules, PinnedOverride[] Overrides);
 public sealed record IntentWork(string MergeBaseSha, string TargetBaseSha, string HeadSha,
-    IReadOnlyList<ChangedPath> Files, bool Complete, string? Limitation);
+    IReadOnlyList<ChangedPath> Files, bool Complete, string? Limitation, bool RevisionUnavailable = false);
 public sealed record ChangedPath(string Path, string? PreviousPath, string Status, string? Patch);
 public enum ArtifactState { Present, Missing, Unavailable }
 public sealed record RuleArtifact(ArtifactState State, string? Text = null);
-public sealed record TestProof(string Status, string Reason, long? RunId = null, int? Attempt = null, long? JobId = null);
+public sealed record TestProof(string Status, string Reason, long? RunId = null, int? Attempt = null, long? JobId = null,
+    DevShield.Application.Pipeline.ApprovedArtifact? Artifact = null);
 public sealed record CheckedFile(RuleArtifact Base, RuleArtifact Head);
 public sealed record IntentEvaluation(IntentWork Work, IntentInputs Inputs, IReadOnlyDictionary<string, CheckedFile> Artifacts,
     IReadOnlyDictionary<TestSelector, TestProof> Tests);

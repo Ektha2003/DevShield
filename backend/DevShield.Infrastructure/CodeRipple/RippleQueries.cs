@@ -2,6 +2,7 @@ using System.Text.Json;
 using DevShield.Application;
 using DevShield.Application.CodeRipple;
 using Microsoft.EntityFrameworkCore;
+using DevShield.Infrastructure.Pipeline;
 
 namespace DevShield.Infrastructure.CodeRipple;
 
@@ -47,7 +48,7 @@ public sealed class RippleQueries(ApplicationDbContext database, IRepositoryCata
         CancellationToken token)
     {
         var run = await database.AnalysisRuns.AsNoTracking().SingleOrDefaultAsync(item => item.WorkspaceId == workspace &&
-            item.Id == id && item.AnalyzerVersion == RippleQueue.Version, token);
+            item.Id == id && (item.AnalyzerVersion == RippleQueue.Version || item.AnalyzerVersion == PipelineQueue.Version), token);
         if (run is null || await catalog.FindAsync(user, workspace, run.RepositoryId, token) is null)
         {
             return null;

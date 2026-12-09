@@ -223,6 +223,15 @@ public sealed class AnalysisRun : RepositoryEntity
     public string? ImpactInputsJson { get; init; }
     public string? ImpactResultJson { get; set; }
     public int ImpactAttempts { get; set; }
+    public string? PipelineInputsJson { get; init; }
+    public string? PipelineInputKey { get; init; }
+    public string? PipelineSummaryJson { get; set; }
+    public int? PipelineRiskLevel { get; set; }
+    public int PipelineProgress { get; set; }
+    public int PipelineAttempts { get; set; }
+    public string? CheckState { get; set; }
+    public int CheckAttempts { get; set; }
+    public DateTimeOffset? CheckRetryAtUtc { get; set; }
 }
 
 public sealed class AnalysisFinding : RepositoryEntity
@@ -260,11 +269,12 @@ public sealed class RegressionTestResult : RepositoryEntity
     public long GitHubJobId { get; init; }
     public required string JobName { get; init; }
     public CheckConclusion? Conclusion { get; set; }
+    public string? ArtifactJson { get; init; }
 }
 
 public sealed class GitHubCheckRun : RepositoryEntity
 {
-    public Guid AnalysisRunId { get; init; }
+    public Guid AnalysisRunId { get; set; }
     public long? GitHubCheckRunId { get; set; }
     public required string HeadSha { get; init; }
     public required string Engine { get; init; }

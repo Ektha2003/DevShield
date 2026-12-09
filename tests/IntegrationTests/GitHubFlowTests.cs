@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DevShield.Application;
 using DevShield.Application.IntentLock;
+using DevShield.Application.Pipeline;
 using DevShield.Domain;
 using DevShield.Infrastructure;
 using DevShield.Infrastructure.GitHub;
@@ -153,6 +154,16 @@ public sealed class GitHubFlowTests
             "id":450,"workflow_id":12,"run_attempt":1,"head_sha":"head-fixture","status":"completed",
             "conclusion":"success","updated_at":"2026-12-09T00:00:00Z"}}
             """;
+        using var repeatedPr = await SendWebhookAsync(client, "pull_request", Guid.NewGuid(), pr);
+        Assert.Equal(HttpStatusCode.Accepted, repeatedPr.StatusCode);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var row = await db.WebhookDeliveries.SingleAsync(item => item.ProcessedAtUtc == null);
+            await scope.ServiceProvider.GetRequiredService<GitHubWebhookProcessor>().ProcessAsync(row.Id, default);
+            Assert.Single(await db.AnalysisRuns.ToListAsync());
+        }
+
         using var observed = await SendWebhookAsync(client, "workflow_run", Guid.NewGuid(), workflow);
         Assert.Equal(HttpStatusCode.Accepted, observed.StatusCode);
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -168,6 +179,17 @@ public sealed class GitHubFlowTests
         var pulls = (await client.GetFromJsonAsync<IntentPullView[]>(
             $"{Prefix}/repositories/{repo.Id}/pull-requests?workspaceId={workspace}", ResponseJson))!;
         var projected = Assert.Single(pulls);
+        var details = (await client.GetFromJsonAsync<PullDetails>(
+            $"{Prefix}/pull-requests/{projected.Id}?workspaceId={workspace}", ResponseJson))!;
+        var run = (await client.GetFromJsonAsync<PipelineReport>(
+            $"{Prefix}/analyses/{details.ActiveAnalysisId}?workspaceId={workspace}", ResponseJson))!;
+        Assert.Equal(AnalysisStatus.Queued, run.Status);
+        Assert.Equal(run.Id, Assert.Single((await client.GetFromJsonAsync<Page<PipelineReport>>(
+            $"{Prefix}/analyses?workspaceId={workspace}", ResponseJson))!.Items).Id);
+        Assert.Equal(1, (await client.GetFromJsonAsync<DashboardSummary>(
+            $"{Prefix}/dashboard/summary?workspaceId={workspace}", ResponseJson))!.Queued);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(
+            $"{Prefix}/analyses/{run.Id}/findings?workspaceId={Guid.NewGuid()}")).StatusCode);
         using var draft = await client.PostAsJsonAsync($"{Prefix}/repositories/{repo.Id}/intents?workspaceId={workspace}",
             new WriteIntent("Checkout", "Fix discount logic", "main", new IntentDefinition(["src/**"]), projected.Id),
             ResponseJson);

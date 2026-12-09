@@ -43,6 +43,10 @@ services:
       GitHub__ClientSecret: ${GitHub__ClientSecret:-}
       GitHub__PrivateKey: ${GitHub__PrivateKey:-}
       GitHub__WebhookSecret: ${GitHub__WebhookSecret:-}
+      Checks__Enabled: ${Checks__Enabled:-true}
+      Risk__ConfirmedFloor: ${Risk__ConfirmedFloor:-Medium}
+      Risk__PotentialCeiling: ${Risk__PotentialCeiling:-High}
+      Risk__IncompleteFloor: ${Risk__IncompleteFloor:-Medium}
       ConnectionStrings__Hangfire: "Host=db;Database=devshield;Username=devshield;Timeout=3"
       Hangfire__Enabled: "true"
     networks: [app, data]

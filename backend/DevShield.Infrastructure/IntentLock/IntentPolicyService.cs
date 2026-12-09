@@ -4,14 +4,19 @@ using DevShield.Application;
 using DevShield.Application.IntentLock;
 using DevShield.Domain;
 using DevShield.Infrastructure.GitHub;
+using DevShield.Infrastructure.Pipeline;
 using Microsoft.EntityFrameworkCore;
 
 namespace DevShield.Infrastructure.IntentLock;
 
 public sealed class IntentPolicyService(ApplicationDbContext database, IRepositoryCatalogService catalog,
-    IntentRunQueue queue, TimeProvider time)
+    IntentRunQueue queue, TimeProvider time, PipelineQueue? pipeline = null)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private Task<AnalysisRun> QueuePolicyChangeAsync(PullRequest pull, CancellationToken token) => pipeline is null
+        ? queue.EnqueueLockedAsync(pull, token)
+        : pipeline.EnqueueLockedAsync(pull, token);
 
     public async Task<bool> HasAccessAsync(Guid user, Guid workspace, Guid repo, bool reviewer, CancellationToken token)
     {
@@ -123,7 +128,7 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
         if (wasActive && previous?.PullRequestId is Guid previousPull &&
             await FindPullAsync(workspace, repo, previousPull, token) is { ClosedAtUtc: null } activePull)
         {
-            await queue.EnqueueLockedAsync(activePull, token);
+            await QueuePolicyChangeAsync(activePull, token);
             await database.SaveChangesAsync(token);
         }
 
@@ -238,7 +243,7 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
             var affectedPull = await FindPullAsync(workspace, row.RepositoryId, affectedId, token);
             if (affectedPull is { ClosedAtUtc: null })
             {
-                await queue.EnqueueLockedAsync(affectedPull, token);
+                await QueuePolicyChangeAsync(affectedPull, token);
             }
         }
 
@@ -313,7 +318,7 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
                 run.SupersededAtUtc == null)).ToListAsync(token);
         foreach (var pull in activePulls)
         {
-            await queue.EnqueueLockedAsync(pull, token);
+            await QueuePolicyChangeAsync(pull, token);
         }
 
         await database.SaveChangesAsync(token);
@@ -414,7 +419,7 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
         Audit(user, workspace, pull.RepositoryId, row.Id, revokeId is null ? "override.created" : "override.revoked",
             new { row.RuleId, row.PullRequestId, row.HeadSha, row.Reason, row.Path });
         await database.SaveChangesAsync(token);
-        await queue.EnqueueLockedAsync(pull, token);
+        await QueuePolicyChangeAsync(pull, token);
         await database.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
         return ToOverride(row);

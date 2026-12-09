@@ -1,0 +1,8 @@
+{
+  "name": "devshield-checkout-demo",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "test": "node --test" },
+  "dependencies": { "react": "19.3.1", "react-dom": "19.3.1" }
+}

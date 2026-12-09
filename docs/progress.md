@@ -6,9 +6,10 @@
 | Foundation | Backend schema and infrastructure implemented. PostgreSQL tests and native Hangfire smoke checks passed. Compose runtime pending. |
 | Identity and GitHub integration | OAuth, sessions, installation, repository management and webhook intake implemented. Mocked PostgreSQL tests passed. Live GitHub verification awaits App configuration. |
 | Repository scanning | Pinned source retrieval, C# and TypeScript indexing, graph APIs and job progress implemented. Verified with controlled fixtures and PostgreSQL. |
-| IntentLock | Versioned intent and policy APIs, durable deterministic evaluation and audited exceptions implemented. Live workflow verification and Check Run publication pending. |
+| IntentLock | Versioned intent and policy APIs, durable deterministic evaluation and audited exceptions implemented. Live workflow verification pending. |
 | CodeRipple | Pinned impact analysis, contract and EF comparisons, authorized consumer mappings and advisory APIs implemented. |
-| Frontend, tests and demos | Pending |
+| Unified PR analysis | Durable unified runs, retry and cancellation, combined risk, trusted regression evidence, Check Run publishing, SignalR progress and dashboard APIs implemented. Release build and PostgreSQL-backed mocked-GitHub tests pass. Live GitHub validation awaits an authorized fixture repository and App. |
+| Frontend, tests and demos | Controlled checkout fixture passes three .NET and one React test locally. A pinned, read-only workflow and report generator are included for a live demo. Product UI and a real workflow run remain pending. |
 | CI, VPS and recovery | Pending |
 | Review and submission | Pending |
 
