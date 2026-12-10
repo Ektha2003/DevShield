@@ -36,25 +36,25 @@ internal static class IntentLockRoutes
             return await next(invocation);
         });
 
-        api.MapGet("/repositories/{id:guid}/intents", ListIntents);
-        api.MapGet("/repositories/{id:guid}/pull-requests", ListPulls);
-        api.MapPost("/repositories/{id:guid}/intents", CreateIntent);
-        api.MapGet("/intents/{id:guid}", GetIntent);
-        api.MapPut("/intents/{id:guid}", UpdateIntent);
-        api.MapDelete("/intents/{id:guid}", Cancel);
-        api.MapPost("/intents/{id:guid}/activate", Activate);
-        api.MapPost("/intents/{id:guid}/complete", Complete);
-        api.MapPost("/intents/{id:guid}/link-pull-request", Link);
-        api.MapGet("/repositories/{id:guid}/protection-rules", ListRules);
-        api.MapPost("/repositories/{id:guid}/protection-rules", CreateRule);
-        api.MapPut("/protection-rules/{id:guid}", UpdateRule);
-        api.MapDelete("/protection-rules/{id:guid}", DeleteRule);
-        api.MapGet("/pull-requests/{id:guid}/intent-overrides", ListOverrides);
-        api.MapPost("/pull-requests/{id:guid}/intent-overrides", CreateOverride);
-        api.MapDelete("/pull-requests/{id:guid}/intent-overrides/{overrideId:guid}", RevokeOverride);
-        api.MapGet("/intent-runs/{id:guid}", GetRun);
-        api.MapGet("/intent-runs/{id:guid}/findings", Findings);
-        api.MapPost("/pull-requests/{id:guid}/analyse-intent", Analyse);
+        api.MapGet("/repositories/{id:guid}/intents", ListIntents).Produces<IntentView[]>();
+        api.MapGet("/repositories/{id:guid}/pull-requests", ListPulls).Produces<IntentPullView[]>();
+        api.MapPost("/repositories/{id:guid}/intents", CreateIntent).Produces<IntentView>();
+        api.MapGet("/intents/{id:guid}", GetIntent).Produces<IntentView>().ProducesProblem(StatusCodes.Status404NotFound);
+        api.MapPut("/intents/{id:guid}", UpdateIntent).Produces<IntentView>();
+        api.MapDelete("/intents/{id:guid}", Cancel).Produces(StatusCodes.Status204NoContent);
+        api.MapPost("/intents/{id:guid}/activate", Activate).Produces<IntentView>();
+        api.MapPost("/intents/{id:guid}/complete", Complete).Produces<IntentView>();
+        api.MapPost("/intents/{id:guid}/link-pull-request", Link).Produces<IntentView>();
+        api.MapGet("/repositories/{id:guid}/protection-rules", ListRules).Produces<RuleView[]>();
+        api.MapPost("/repositories/{id:guid}/protection-rules", CreateRule).Produces<RuleView>();
+        api.MapPut("/protection-rules/{id:guid}", UpdateRule).Produces<RuleView>();
+        api.MapDelete("/protection-rules/{id:guid}", DeleteRule).Produces(StatusCodes.Status204NoContent);
+        api.MapGet("/pull-requests/{id:guid}/intent-overrides", ListOverrides).Produces<OverrideView[]>();
+        api.MapPost("/pull-requests/{id:guid}/intent-overrides", CreateOverride).Produces<OverrideView>();
+        api.MapDelete("/pull-requests/{id:guid}/intent-overrides/{overrideId:guid}", RevokeOverride).Produces(StatusCodes.Status204NoContent);
+        api.MapGet("/intent-runs/{id:guid}", GetRun).Produces<IntentRunView>();
+        api.MapGet("/intent-runs/{id:guid}/findings", Findings).Produces<Page<IntentFindingView>>();
+        api.MapPost("/pull-requests/{id:guid}/analyse-intent", Analyse).Produces<IntentRunView>(StatusCodes.Status202Accepted);
     }
 
     private static async Task<IResult> ListIntents(Guid id, Guid workspaceId, Guid? cursor, int? pageSize, ClaimsPrincipal user,

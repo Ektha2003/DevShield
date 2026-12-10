@@ -44,16 +44,18 @@ internal static class PipelineRoutes
 
             return await next(invocation);
         });
-        api.MapGet("/pull-requests/{id:guid}", Pull);
-        api.MapPost("/pull-requests/{id:guid}/analyse", Analyse);
-        api.MapGet("/analyses", List);
-        api.MapGet("/analyses/{id:guid}", Report);
-        api.MapGet("/analyses/{id:guid}/findings", Findings);
-        api.MapGet("/analyses/{id:guid}/regression-results", Regression);
-        api.MapPost("/analyses/{id:guid}/retry", Retry);
-        api.MapPost("/analyses/{id:guid}/cancel", Cancel);
-        api.MapGet("/dashboard/summary", Summary);
-        api.MapGet("/dashboard/trends", Trends);
+        api.MapGet("/pull-requests/{id:guid}", Pull).Produces<PullDetails>().ProducesProblem(StatusCodes.Status404NotFound);
+        api.MapPost("/pull-requests/{id:guid}/analyse", Analyse).Produces<PipelineReport>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        api.MapGet("/analyses", List).Produces<Page<PipelineReport>>();
+        api.MapGet("/analyses/{id:guid}", Report).Produces<PipelineReport>().ProducesProblem(StatusCodes.Status404NotFound);
+        api.MapGet("/analyses/{id:guid}/findings", Findings).Produces<Page<PipelineFinding>>();
+        api.MapGet("/analyses/{id:guid}/regression-results", Regression).Produces<RegressionReport>();
+        api.MapPost("/analyses/{id:guid}/retry", Retry).Produces<PipelineReport>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        api.MapPost("/analyses/{id:guid}/cancel", Cancel).Produces<PipelineReport>().ProducesProblem(StatusCodes.Status404NotFound);
+        api.MapGet("/dashboard/summary", Summary).Produces<DashboardSummary>();
+        api.MapGet("/dashboard/trends", Trends).Produces<DashboardDay[]>();
     }
 
     private static async Task<IResult> Pull(Guid id, Guid workspaceId, ClaimsPrincipal user, PipelineQueries queries,

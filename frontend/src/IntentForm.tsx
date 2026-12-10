@@ -27,7 +27,7 @@ export default function IntentForm({ user }: { user: User }) {
   }, [current.data, form])
   const save = useMutation({
     mutationFn: (values: IntentFormValues) => {
-      const body = { title: values.title.trim(), description: values.description.trim(), targetBranch: values.targetBranch.trim(), definition: {
+      const body = { title: values.title.trim(), description: values.description.trim(), targetBranch: values.targetBranch.trim(), pullRequestId: editId ? current.data?.pullRequestId : undefined, issueNumber: editId ? current.data?.issueNumber : undefined, definition: {
         allowedPaths: lines(values.allowedPaths), protectedPaths: lines(values.protectedPaths),
         protectedContracts: lines(values.protectedContracts).map((entry) => {
           const [operation, path = ''] = entry.split('|').map((part) => part.trim())
@@ -38,6 +38,8 @@ export default function IntentForm({ user }: { user: User }) {
           const [workflowId, workflowPath, recipeSha256, ...job] = entry.split('|').map((part) => part.trim())
           return { workflowId: Number(workflowId), workflowPath, recipeSha256, job: job[0] ?? '', artifactName: job[1] || null }
         }),
+        behaviourAssertions: editId ? current.data?.definition?.behaviourAssertions ?? [] : [],
+        severity: editId ? current.data?.definition?.severity : undefined,
       } }
       return editId ? api.updateIntent(active.id, editId, body) : api.createIntent(active.id, values.repositoryId, body)
     },
@@ -55,7 +57,7 @@ export default function IntentForm({ user }: { user: User }) {
       <label>Protected paths<textarea {...register('protectedPaths')} placeholder={'src/Payments/**\nsrc/Authorization/**'}/><small>Changes to these paths are reported by IntentLock.</small></label>
       <label>Protected API contracts<textarea {...register('protectedContracts')} placeholder={'POST /api/orders/checkout | src/openapi.json'}/><small>One method, route and OpenAPI file per line, separated by |.</small></label>
       <label>Required trusted tests<textarea {...register('requiredTests')} placeholder={'123|.github/workflows/ci.yml|64-hex-recipe-sha256|Unit tests|test-results'}/><small>Each line: workflow ID | workflow path | recipe SHA-256 | job name | optional artifact name. Values must match a trusted workflow configured by the repository.</small></label>
-      <button className="button primary" disabled={isSubmitting || save.isPending || repos.isPending || (editId ? current.isPending : false)}>{save.isPending ? 'Saving…' : editId ? 'Save new version' : 'Save draft'}</button>
+      <button className="button primary" disabled={isSubmitting || save.isPending || repos.isPending || (editId ? current.isPending || current.isError : false)}>{save.isPending ? 'Saving…' : editId ? 'Save new version' : 'Save draft'}</button>
       {save.isError && <p className="field-error">The API could not save this draft. Review the server message and retry.</p>}
       {save.isSuccess && <p role="status">Draft saved. Review and activate it before enforceable checks.</p>}
     </form>

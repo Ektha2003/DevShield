@@ -34,14 +34,15 @@ internal static class CodeRippleRoutes
 
             return await next(invocation);
         });
-        api.MapPost("/pull-requests/{id:guid}/analyse-impact", Queue);
-        api.MapGet("/analyses/{id:guid}/impact", Impact);
-        api.MapGet("/analyses/{id:guid}/dependency-graph", Graph);
-        api.MapGet("/analyses/{id:guid}/api-changes", ApiChanges);
-        api.MapGet("/analyses/{id:guid}/schema-changes", SchemaChanges);
-        api.MapPost("/repositories/{id:guid}/consumer-mappings", Map);
-        api.MapGet("/repositories/{id:guid}/consumer-mappings", List);
-        api.MapDelete("/consumer-mappings/{id:guid}", Remove);
+        api.MapPost("/pull-requests/{id:guid}/analyse-impact", Queue).Produces<RippleRunView>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        api.MapGet("/analyses/{id:guid}/impact", Impact).Produces<RippleSummary>();
+        api.MapGet("/analyses/{id:guid}/dependency-graph", Graph).Produces<RippleGraphView>();
+        api.MapGet("/analyses/{id:guid}/api-changes", ApiChanges).Produces<RippleChanges<ApiChange>>();
+        api.MapGet("/analyses/{id:guid}/schema-changes", SchemaChanges).Produces<RippleChanges<SchemaChange>>();
+        api.MapPost("/repositories/{id:guid}/consumer-mappings", Map).Produces<ConsumerMappingView>();
+        api.MapGet("/repositories/{id:guid}/consumer-mappings", List).Produces<ConsumerMappingView[]>();
+        api.MapDelete("/consumer-mappings/{id:guid}", Remove).Produces(StatusCodes.Status204NoContent);
     }
 
     private static async Task<IResult> Queue(Guid id, Guid workspaceId, RippleRequest? body, ClaimsPrincipal user,

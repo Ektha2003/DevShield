@@ -28,4 +28,17 @@ describe('API client', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: 'Not authorized' }), { status: 403 })))
     await expect(api.summary('workspace')).rejects.toMatchObject({ status: 403, message: 'Not authorized' })
   })
+
+  it('normalises network failure for page-level error states', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('socket details')))
+    await expect(api.me()).rejects.toMatchObject({ status: 0, message: 'DevShield API is unreachable. Check your connection and retry.' })
+  })
+
+  it('preserves the scan inventory wrapper returned by the backend', async () => {
+    const inventory = { scanId: null, page: { items: [], nextCursor: null } }
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(inventory), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(api.files('workspace', 'repo')).resolves.toEqual(inventory)
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/repositories/repo/files?workspaceId=workspace')
+  })
 })

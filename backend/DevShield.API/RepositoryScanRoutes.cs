@@ -36,13 +36,15 @@ internal static class RepositoryScanRoutes
     {
         var routes = app.MapGroup("/api/v1/repositories/{id:guid}")
             .RequireAuthorization().RequireRateLimiting("github-management");
-        routes.MapPost("/scan", Queue);
-        routes.MapGet("/scans", List);
-        routes.MapGet("/scans/{scanId:guid}", Get);
-        routes.MapGet("/files", Files);
-        routes.MapGet("/symbols", Symbols);
-        routes.MapGet("/dependencies", Dependencies);
-        routes.MapGet("/endpoints", Endpoints);
+        routes.MapPost("/scan", Queue).Produces<ScanSummary>(StatusCodes.Status202Accepted)
+            .Produces<ScanSummary>().ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        routes.MapGet("/scans", List).Produces<Page<ScanSummary>>();
+        routes.MapGet("/scans/{scanId:guid}", Get).Produces<ScanSummary>().ProducesProblem(StatusCodes.Status404NotFound);
+        routes.MapGet("/files", Files).Produces<ScanInventoryPage<ScanFileSummary>>();
+        routes.MapGet("/symbols", Symbols).Produces<ScanInventoryPage<ScanSymbolSummary>>();
+        routes.MapGet("/dependencies", Dependencies).Produces<ScanGraph>();
+        routes.MapGet("/endpoints", Endpoints).Produces<ScanInventoryPage<ScanEndpointSummary>>();
     }
 
     private static async Task<IResult> Queue(Guid id, Guid workspaceId, HttpContext context, IConfiguration configuration,
@@ -129,11 +131,11 @@ internal static class RepositoryScanRoutes
         var scan = await queries.ResolveAsync(workspace, repository, scanId, token);
         if (scan is Guid resolved)
         {
-            return Results.Ok(new { scanId = scan, page = await page(workspace, repository, resolved, cursor, size, token) });
+            return Results.Ok(new ScanInventoryPage<T>(scan, await page(workspace, repository, resolved, cursor, size, token)));
         }
 
         return scanId is null
-            ? Results.Ok(new { scanId = scan, page = new Page<T>([], null) })
+            ? Results.Ok(new ScanInventoryPage<T>(scan, new Page<T>([], null)))
             : Results.Problem(statusCode: 404);
     }
 
@@ -179,6 +181,8 @@ internal static class RepositoryScanRoutes
         ["pageSize"] = ["Use 1 through 100."]
     });
 }
+
+internal sealed record ScanInventoryPage<T>(Guid? ScanId, Page<T> Page);
 
 public sealed class RepositoryScanJob(IServiceScopeFactory scopes)
 {

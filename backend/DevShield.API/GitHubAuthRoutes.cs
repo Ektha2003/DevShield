@@ -17,11 +17,18 @@ internal static class GitHubAuthRoutes
     public static void Map(RouteGroupBuilder api)
     {
         var auth = api.MapGroup("/auth");
-        auth.MapGet("/github", Start).RequireRateLimiting("github-auth");
-        auth.MapGet("/github/callback", Callback).RequireRateLimiting("github-auth");
-        auth.MapPost("/refresh", Refresh).RequireRateLimiting("github-auth");
-        auth.MapPost("/logout", Logout).RequireRateLimiting("github-auth");
-        auth.MapGet("/me", Me).RequireAuthorization();
+        auth.MapGet("/github", Start).RequireRateLimiting("github-auth")
+            .Produces(StatusCodes.Status302Found).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        auth.MapGet("/github/callback", Callback).RequireRateLimiting("github-auth")
+            .Produces(StatusCodes.Status302Found).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        auth.MapPost("/refresh", Refresh).RequireRateLimiting("github-auth")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        auth.MapPost("/logout", Logout).RequireRateLimiting("github-auth")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status403Forbidden);
+        auth.MapGet("/me", Me).RequireAuthorization().Produces<SignedInUser>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
     }
 
     private static async Task<IResult> Start(HttpContext context, IConfiguration config,

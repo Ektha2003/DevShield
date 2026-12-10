@@ -49,18 +49,25 @@ internal static class GitHubIntegrationRoutes
         var api = app.MapGroup("/api/v1");
         GitHubAuthRoutes.Map(api);
         var github = api.MapGroup("/github").RequireRateLimiting("github-management");
-        github.MapGet("/install-url", InstallUrl).RequireAuthorization();
-        github.MapGet("/setup", Setup).RequireRateLimiting("github-auth");
-        github.MapGet("/installations", ListInstallations).RequireAuthorization();
-        github.MapGet("/installations/{id:guid}/repositories", ListInstallationRepositories).RequireAuthorization();
+        github.MapGet("/install-url", InstallUrl).RequireAuthorization().Produces<InstallationUrlResponse>()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        github.MapGet("/setup", Setup).RequireRateLimiting("github-auth").Produces(StatusCodes.Status302Found)
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+        github.MapGet("/installations", ListInstallations).RequireAuthorization().Produces<InstallationSummary[]>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        github.MapGet("/installations/{id:guid}/repositories", ListInstallationRepositories).RequireAuthorization()
+            .Produces<GitHubRepositoryInfo[]>().ProducesProblem(StatusCodes.Status404NotFound);
 
         var repos = api.MapGroup("/repositories").RequireAuthorization().RequireRateLimiting("github-management");
-        repos.MapPost("", Connect);
-        repos.MapGet("", ListRepositories);
-        repos.MapGet("/{id:guid}", GetRepository);
-        repos.MapDelete("/{id:guid}", Disconnect);
-        repos.MapPost("/{id:guid}/sync", Sync);
-        app.MapPost("/api/webhooks/github", Webhook).RequireRateLimiting("github-webhooks");
+        repos.MapPost("", Connect).Produces<RepositorySummary>().ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
+        repos.MapGet("", ListRepositories).Produces<Page<RepositorySummary>>().ProducesValidationProblem();
+        repos.MapGet("/{id:guid}", GetRepository).Produces<RepositorySummary>().ProducesProblem(StatusCodes.Status404NotFound);
+        repos.MapDelete("/{id:guid}", Disconnect).Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        repos.MapPost("/{id:guid}/sync", Sync).Produces<RepositorySummary>().ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPost("/api/webhooks/github", Webhook).RequireRateLimiting("github-webhooks")
+            .Produces(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status400BadRequest);
     }
 
     private static async Task<IResult> InstallUrl(Guid workspaceId, HttpContext context, IConfiguration config,
@@ -79,7 +86,7 @@ internal static class GitHubIntegrationRoutes
         var (state, verifier) = await challenges.CreateAsync("install", cancellationToken, user, workspaceId, session);
         var url = github.InstallationUrl(state);
         GitHubAuthRoutes.WriteChallenge(context, verifier, TimeSpan.FromMinutes(25));
-        return Results.Ok(new { url });
+        return Results.Ok(new InstallationUrlResponse(url));
     }
 
     private static async Task<IResult> Setup(long? installation_id, string? state, HttpContext context,
@@ -280,6 +287,8 @@ internal static class GitHubIntegrationRoutes
         CancellationToken cancellationToken) => ApiFoundation.TryGetUserId(context.User, out var user)
             ? installations.IsOwnerAsync(user, workspace, cancellationToken) : Task.FromResult(false);
 }
+
+internal sealed record InstallationUrlResponse(string Url);
 
 public sealed class GitHubDeliveryJob(IServiceScopeFactory scopes, TimeProvider time, ILogger<GitHubDeliveryJob> logger)
 {
