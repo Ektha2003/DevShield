@@ -18,7 +18,8 @@ public sealed class GitHubScanSourceTests
         using var handler = new GitFixture();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["GitHub:ClientId"] = "fixture", ["GitHub:PrivateKey"] = rsa.ExportPkcs8PrivateKeyPem()
+            ["GitHub:AppId"] = "5", ["GitHub:ClientId"] = "fixture",
+            ["GitHub:PrivateKey"] = rsa.ExportPkcs8PrivateKeyPem()
         }).Build();
         var gateway = new GitHubGateway(new Factory(handler), configuration, cache, TimeProvider.System);
 

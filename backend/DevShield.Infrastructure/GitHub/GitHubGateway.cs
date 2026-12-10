@@ -193,7 +193,7 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
         {
             iat = now.AddSeconds(-60).ToUnixTimeSeconds(),
             exp = now.AddMinutes(8).ToUnixTimeSeconds(),
-            iss = Required("ClientId")
+            iss = AppId()
         }));
         var input = $"{header}.{payload}";
         var signature = rsa.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);

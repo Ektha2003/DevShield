@@ -22,11 +22,16 @@ public sealed class ApiFoundationTests
         {
             host.UseEnvironment("Development");
             host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = "false" }));
+                new Dictionary<string, string?>
+                {
+                    ["Database:ApplyMigrationsOnStartup"] = "false",
+                    ["Hangfire:Enabled"] = "false",
+                    ["GitHub:PublicOrigin"] = "https://localhost:5173"
+                }));
         });
 
         using var client = factory.CreateClient();
-        client.DefaultRequestHeaders.Add("Origin", "http://localhost:5173");
+        client.DefaultRequestHeaders.Add("Origin", "https://localhost:5173");
         client.DefaultRequestHeaders.Add("X-DevShield-CSRF", "1");
         using var allowed = await client.PostAsync("/api/v1/auth/refresh", null);
         Assert.Equal(HttpStatusCode.Unauthorized, allowed.StatusCode);
@@ -40,6 +45,35 @@ public sealed class ApiFoundationTests
         client.DefaultRequestHeaders.Add("Origin", "http://evil.example");
         using var rejected = await client.PostAsync("/api/v1/auth/refresh", null);
         Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
+
+        client.DefaultRequestHeaders.Remove("Origin");
+        client.DefaultRequestHeaders.Add("Origin", "http://localhost:5173");
+        using var insecure = await client.PostAsync("/api/v1/auth/refresh", null);
+        Assert.Equal(HttpStatusCode.Forbidden, insecure.StatusCode);
+    }
+
+    [Fact]
+    public async Task GitHubLoginReturns503WhenHttpsOriginOrSessionSigningKeyIsMissing()
+    {
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+        {
+            host.UseEnvironment("Development");
+            host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["Database:ApplyMigrationsOnStartup"] = "false",
+                    ["Hangfire:Enabled"] = "false",
+                    ["GitHub:PublicOrigin"] = string.Empty,
+                    ["Auth:SigningKey"] = string.Empty
+                }));
+        });
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/api/v1/auth/github");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var problem = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Configure the HTTPS origin and session signing key.", problem, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -73,6 +107,9 @@ public sealed class ApiFoundationTests
                 new Dictionary<string, string?>
                 {
                     ["Auth:SigningKey"] = secret,
+                    ["Auth:Issuer"] = "DevShield",
+                    ["Auth:Audience"] = "DevShield.Api",
+                    ["Hangfire:Enabled"] = "false",
                     ["Database:ApplyMigrationsOnStartup"] = "false"
                 }));
             host.ConfigureServices(services => services.AddSingleton<IGitHubSessionStore, ActiveSession>());

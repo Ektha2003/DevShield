@@ -80,6 +80,10 @@ public sealed class GitHubGatewayTests
                 TokenRequests++;
                 var parts = token.Split('.');
                 Assert.Equal(3, parts.Length);
+                using (var payload = System.Text.Json.JsonDocument.Parse(WebEncoders.Base64UrlDecode(parts[1])))
+                {
+                    Assert.Equal(5, payload.RootElement.GetProperty("iss").GetInt64());
+                }
                 Assert.True(rsa.VerifyData(Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"),
                     WebEncoders.Base64UrlDecode(parts[2]), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
                 if (RateLimited)

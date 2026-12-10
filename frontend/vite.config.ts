@@ -1,15 +1,31 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'vitest/config'
 import { loadEnv } from 'vite'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'DEV_')
-  const target = env.DEV_API_PROXY_TARGET || 'https://0jc0rq3g-7235.inc1.devtunnels.ms'
+  const target = env.DEV_API_PROXY_TARGET || 'https://localhost:7235'
+  const certificateDirectory = join(process.env.LOCALAPPDATA || '', 'DevShield', 'https')
+  const certificatePath = env.DEV_HTTPS_CERT_PATH || join(certificateDirectory, 'localhost.pem')
+  const privateKeyPath = env.DEV_HTTPS_KEY_PATH || join(certificateDirectory, 'localhost.key')
+  const hasHttpsCertificate = existsSync(certificatePath) && existsSync(privateKeyPath)
+  const https = env.DEV_HTTPS_DISABLE === 'true' ? undefined : hasHttpsCertificate
+    ? { cert: readFileSync(certificatePath), key: readFileSync(privateKeyPath) }
+    : undefined
+  if (mode === 'development' && env.DEV_HTTPS_DISABLE !== 'true' && !https) {
+    throw new Error('Trusted localhost HTTPS files are missing. Run frontend/scripts/setup-local-https.ps1 first.')
+  }
 
   return {
     plugins: [react(), tailwindcss()],
     server: {
+      host: 'localhost',
+      port: 5173,
+      strictPort: true,
+      https,
       proxy: { '/api': target, '/health': target, '/hubs': { target, ws: true } },
     },
     build: {

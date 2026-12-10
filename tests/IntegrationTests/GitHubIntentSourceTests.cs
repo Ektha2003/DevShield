@@ -24,7 +24,8 @@ public sealed class GitHubIntentSourceTests
         using var provider = new FakeGitHub(runnerGroup, conclusion);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["GitHub:ClientId"] = "fixture", ["GitHub:PrivateKey"] = rsa.ExportPkcs8PrivateKeyPem()
+            ["GitHub:AppId"] = "5", ["GitHub:ClientId"] = "fixture",
+            ["GitHub:PrivateKey"] = rsa.ExportPkcs8PrivateKeyPem()
         }).Build();
         var gateway = new GitHubGateway(new Factory(provider), config, cache, TimeProvider.System);
         var work = await gateway.CompareAsync(101, 201, "fixture/checkout", 5, FakeGitHub.Base, FakeGitHub.Head,

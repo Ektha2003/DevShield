@@ -1,12 +1,12 @@
 # GitHub App setup and verification
 
-DevShield uses the GitHub App's web authorization flow for login. A single registration supplies the OAuth client ID and secret and the separate App signing key. No separate OAuth App is required. Use a private test App and disposable repository for the first integration run.
+DevShield uses GitHub OAuth for sign-in and a GitHub App for installation tokens, repository access and webhooks. The runtime configuration keeps the OAuth Client ID/secret separate from the numeric App ID and RSA private key. They may come from the GitHub App's OAuth settings or from a separately registered OAuth App. Use a private test App and disposable repository for the first integration run.
 
 ## Register the App
 
 1. In GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**. For an organization-owned App, use that organization's developer settings.
 2. Set the homepage URL to the DevShield HTTPS origin, such as `https://devshield.example.com`.
-3. Under **Identifying and authorizing users**, set **Callback URL** to `https://devshield.example.com/api/v1/auth/github/callback`. Keep user authorization during installation disabled so GitHub uses the separate setup URL. Keep expiring user access tokens enabled. The server uses the OAuth token immediately and does not persist it.
+3. Under **Identifying and authorizing users**, set **Callback URL** to `https://devshield.example.com/api/v1/auth/github/callback`. If using a standalone OAuth App for sign-in, set the same callback URL on that OAuth App. Keep user authorization during GitHub App installation disabled so GitHub uses the separate setup URL. Keep expiring user access tokens enabled. The server uses the OAuth token immediately and does not persist it.
 4. Under **Post installation**, set **Setup URL** to `https://devshield.example.com/api/v1/github/setup`. Start installation via DevShield so GitHub can return the browser-bound state value. Leave redirect-on-update disabled. Existing installation repository changes arrive via webhooks.
 5. Under **Webhook**, enable **Active**, set **Webhook URL** to `https://devshield.example.com/api/webhooks/github`, and set a randomly generated webhook secret. Keep SSL verification enabled.
 6. Set repository permissions to **Metadata: Read-only**, **Contents: Read-only**, **Pull requests: Read-only**, and **Actions: Read-only**. Contents allows the scanner to read pinned Git objects. If organization installations are needed, also grant **Members: Read-only** at organization level. DevShield checks the active organization admin role before binding an organizational installation. Grant **Checks: Read and write** to publish unified PR analysis and accept the updated permissions on existing installations.
@@ -32,8 +32,13 @@ Use environment variables or map double underscores to colons for .NET developme
 | `Auth__Issuer`, `Auth__Audience` | Defaults are `DevShield` and `DevShield.Api` |
 | `ConnectionStrings__DevShield` | Application PostgreSQL connection |
 | `Hangfire__Enabled`, `ConnectionStrings__Hangfire` | Set enabled to `true` and provide PostgreSQL storage to process the inbox |
+| `ForwardedHeaders__KnownProxies__0` | Exact trusted reverse proxy IP. Add one indexed value per proxy; do not trust arbitrary forwarded headers. |
 
-Apply migrations before the API starts. Expose the API and browser UI under the same HTTPS domain. The browser endpoints rely on Secure cookies and do not grant cross-origin CORS access. At each ingress proxy, suppress logging of callback/setup query strings and keep authorization and cookie headers out of logs. For public webhooks, verify the reverse proxy forwards the original body and GitHub headers.
+For this implementation, `PUBLIC_BASE_URL` is not read directly. Map it to `GitHub__PublicOrigin`; map `GitHubOAuth__ClientId` and `GitHubOAuth__ClientSecret` to `GitHub__ClientId` and `GitHub__ClientSecret`; map `Jwt__Secret`, `Jwt__Issuer` and `Jwt__Audience` to `Auth__SigningKey`, `Auth__Issuer` and `Auth__Audience`; and map `ConnectionStrings__DefaultConnection` to `ConnectionStrings__DevShield`. The session cookies and bearer-token validation both use `Auth:SigningKey`; there is no separate `Jwt:Secret` setting in the current implementation. The GitHub App JWT `iss` claim is the numeric `GitHub:AppId`, while OAuth's `client_id` remains the GitHub App OAuth Client ID.
+
+For native Windows development, the HTTPS endpoints are `https://localhost:5173` (Vite/browser) and `https://localhost:7235` (ASP.NET Core). Run `powershell -ExecutionPolicy Bypass -File frontend/scripts/setup-local-https.ps1`, then set local User Secrets to `GitHub:PublicOrigin=https://localhost:5173`. In the GitHub App settings, use homepage `https://localhost:5173`, callback URL `https://localhost:5173/api/v1/auth/github/callback`, and setup URL `https://localhost:5173/api/v1/github/setup`. The development webhook URL must be public HTTPS; for the existing API tunnel use `https://0jc0rq3g-7235.inc1.devtunnels.ms/api/webhooks/github`. The webhook endpoint is `/api/webhooks/github` and verifies the raw request body using `GitHub:WebhookSecret`.
+
+Apply migrations before the API starts. Expose the API and browser UI under the same HTTPS domain. The browser endpoints rely on Secure cookies and do not grant cross-origin CORS access. The API processes `X-Forwarded-For` and `X-Forwarded-Proto` only from loopback or explicitly configured `ForwardedHeaders:KnownProxies`; set the exact Nginx container IP in production and keep upstream ports private. At each ingress proxy, suppress logging of callback/setup query strings and keep authorization and cookie headers out of logs. For public webhooks, verify the reverse proxy forwards the original body and GitHub headers.
 
 ## API reference
 
