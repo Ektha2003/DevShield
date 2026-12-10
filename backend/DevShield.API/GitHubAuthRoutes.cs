@@ -168,7 +168,23 @@ internal static class GitHubAuthRoutes
                 context.Request.Headers["Sec-Fetch-Site"] == "same-origin"));
 
     internal static bool IsAllowedOrigin(string origin, IConfiguration configuration) =>
-        Origin(configuration) is { } allowed && string.Equals(origin, allowed, StringComparison.OrdinalIgnoreCase);
+        (Origin(configuration) is { } allowed && string.Equals(origin, allowed, StringComparison.OrdinalIgnoreCase)) ||
+        IsDevelopmentOrigin(origin, configuration["Auth:DevelopmentOrigin"]);
+
+    private static bool IsDevelopmentOrigin(string origin, string? configuredOrigin)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var requestOrigin) ||
+            !Uri.TryCreate(configuredOrigin, UriKind.Absolute, out var allowedOrigin) ||
+            allowedOrigin.Scheme != Uri.UriSchemeHttp || !allowedOrigin.IsLoopback ||
+            allowedOrigin.AbsolutePath != "/" || !string.IsNullOrEmpty(allowedOrigin.Query) ||
+            !string.IsNullOrEmpty(allowedOrigin.Fragment))
+        {
+            return false;
+        }
+
+        return string.Equals(requestOrigin.GetLeftPart(UriPartial.Authority),
+            allowedOrigin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
+    }
 
     internal static string? Origin(IConfiguration configuration)
     {

@@ -16,6 +16,33 @@ namespace DevShield.IntegrationTests;
 public sealed class ApiFoundationTests
 {
     [Fact]
+    public async Task DevelopmentProxyOriginCanRefreshButForeignOriginsAreRejected()
+    {
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+        {
+            host.UseEnvironment("Development");
+            host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = "false" }));
+        });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("Origin", "http://localhost:5173");
+        client.DefaultRequestHeaders.Add("X-DevShield-CSRF", "1");
+        using var allowed = await client.PostAsync("/api/v1/auth/refresh", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, allowed.StatusCode);
+
+        client.DefaultRequestHeaders.Remove("X-DevShield-CSRF");
+        using var missingCsrf = await client.PostAsync("/api/v1/auth/refresh", null);
+        Assert.Equal(HttpStatusCode.Forbidden, missingCsrf.StatusCode);
+
+        client.DefaultRequestHeaders.Add("X-DevShield-CSRF", "1");
+        client.DefaultRequestHeaders.Remove("Origin");
+        client.DefaultRequestHeaders.Add("Origin", "http://evil.example");
+        using var rejected = await client.PostAsync("/api/v1/auth/refresh", null);
+        Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
+    }
+
+    [Fact]
     public async Task DevelopmentOpenApiDescribesTheVersionedRepositoryRoutes()
     {
         await using var factory = new WebApplicationFactory<Program>()

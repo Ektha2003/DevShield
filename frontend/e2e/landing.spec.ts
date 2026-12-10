@@ -27,3 +27,10 @@ test('protected workspace sends an expired session back to GitHub sign-in', asyn
   await expect(page.getByRole('link', { name: /continue with github/i })).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
 })
+
+test('direct documentation route and refresh return the SPA page', async ({ page }) => {
+  await page.goto('/docs')
+  await expect(page.getByRole('heading', { name: 'DevShield documentation' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'DevShield documentation' })).toBeVisible()
+})

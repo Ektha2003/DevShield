@@ -3,6 +3,25 @@
 **Date:** 10 December 2026  
 **Scope:** Frontend API client, current backend OpenAPI contract, relevant UI states, backend and frontend automated suites.
 
+## Latest verification run
+
+The latest run was performed after adding production `/api` and `/hubs` routing to the frontend Nginx config and a Development-only loopback origin for Vite. The generated API document returned OpenAPI **3.1.1**, **52 paths** and **81 schemas**. Frontend calls use relative `/api/v1/...` URLs; the Vite proxy forwarded `/api` and `/hubs` requests to the API during local runtime probes.
+
+| Check | Observed result |
+|---|---|
+| Direct `GET /api/v1/auth/me` without cookies | 401, expected anonymous response. |
+| `GET /api/v1/auth/me` through Vite `/api` proxy | 401 from the backend, confirming proxy routing and same-origin URL use. |
+| `POST /api/v1/auth/refresh` with Vite origin and CSRF marker but no refresh cookie | 401, expected because no session was provisioned. The integration test also verifies missing CSRF marker and foreign Origin return 403. |
+| SignalR negotiate through Vite `/hubs` proxy | 401, confirming the request reached the authenticated hub route. No authenticated WebSocket session was available. |
+| Direct `/docs` page request and refresh through Vite SPA fallback | HTTP 200 and SPA root present; Playwright refresh test passed. |
+| `/health` | 503 because PostgreSQL was unreachable. |
+| Secure cookies / OAuth / refresh rotation | Source-reviewed: `__Host-` cookies are Secure, HttpOnly and use SameSite settings. Live OAuth redirect, Set-Cookie, and refresh rotation were not exercised without GitHub and PostgreSQL. |
+| Production Nginx `/api`, `/hubs`, health, OpenAPI and SPA routes | Configured in `frontend/nginx.conf` and reviewed. Runtime Nginx, WebSocket upgrade and full Compose tests were blocked because Docker and Nginx executables are unavailable. |
+| Backend suite | Build passed with 0 warnings/errors; 20 integration tests and 43 unit tests passed; 11 PostgreSQL-dependent integration tests skipped. |
+| Frontend suite | Typecheck, lint, 11 unit tests, 4 Playwright tests and production build passed. |
+
+The frontend production shell no longer presents notifications as an inert button; the unavailable notification feed is shown as non-interactive unavailable status. The API client does not call unsupported routes. Remaining server endpoints without a frontend action (such as scan symbol/dependency inventory, intent overrides, consumer mappings and separate engine-only analysis) are documented as not integrated rather than represented as working UI controls.
+
 ## Result
 
 The route and DTO review found and fixed one user-visible response-shape mismatch: repository file and endpoint inventory responses are nested as `{ scanId, page: { items, nextCursor } }`, while the frontend had read them as direct pages. The client and repository detail page now read the nested page; a client test covers the wrapper. Backend route metadata now publishes concrete response schemas for the APIs used by the client, and the connect request casing matches `ConnectRepositoryRequest.gitHubRepositoryId`.
@@ -25,7 +44,7 @@ No live authenticated GitHub-to-database journey could be verified in this envir
 - `GET /api/v1/repositories?workspaceId=...` without a session returned **401**.
 - `GET /api/v1/dashboard/summary?workspaceId=...` without a session returned **401**.
 - `GET /health` returned **503** because PostgreSQL is not configured/available to the app.
-- User Secrets reported no configured secrets. Docker was not installed in the environment.
+- During this run, local User Secrets contained a database connection, but the configured PostgreSQL hostname was unreachable. Docker and Nginx executables were not installed in the environment.
 - OAuth and App setup endpoints were not used to create real GitHub credentials or installations.
 
 ## Automated checks
@@ -33,14 +52,17 @@ No live authenticated GitHub-to-database journey could be verified in this envir
 | Command | Observed result |
 |---|---|
 | `dotnet build backend/DevShield.sln -m:1` | Passed, 0 warnings and 0 errors after stopping the local API process that initially held the Windows apphost executable open. |
-| `dotnet test backend/DevShield.sln -m:1` | Passed: 59 tests passed, 11 skipped, 0 failed (17 integration + 42 unit passed). Eleven tests requiring PostgreSQL/GitHub configuration were skipped. |
+| `.NET 10.0.405 dotnet build backend/DevShield.sln -m:1` | Passed, 0 warnings and 0 errors. |
+| `.NET 10.0.405 dotnet test backend/DevShield.sln -m:1 --logger "console;verbosity=quiet"` | Passed: 20 integration + 43 unit passed; 11 PostgreSQL-dependent integration tests skipped; 0 failed. |
 | `npm run typecheck` | Passed after fixing optional rule severity handling and GitHub repository ID casing. |
 | `npm run lint` | Passed. |
 | `npm test` | Passed: 4 test files, 11 tests. Includes API cookie/CSRF behavior, refresh retry, ProblemDetails, network failure, inventory wrapper, and intent validation. |
-| `npm run test:e2e` | Passed: 3 tests for landing/sign-in link, accessibility scan, and expired-session redirect. These run against the test harness, not an authenticated backend. |
+| `npm run test:e2e` | Passed: 4 tests for landing/sign-in link, accessibility scan, expired-session redirect, and direct SPA route refresh. These run against the Vite test server, not an authenticated backend. |
 | `npm run build` | Passed. Bundler emitted a non-failing warning that a dependency’s `use no memo` module directive may not be preserved. |
 
 The first typecheck during this pass found two issues, both corrected before the passing rerun. A parallel build also initially hit MSBuild child worker failures; the serial build above succeeded.
+
+The API-to-Vite runtime probes used the API's local OpenAPI document and did not create a user or GitHub installation. `docker compose up --build` and `nginx -t` could not be run because Docker and Nginx are absent. Therefore production Nginx/WebSocket and Docker Compose behavior remain unverified at runtime and must be completed before VPS deployment.
 
 ## Requested scenario coverage
 

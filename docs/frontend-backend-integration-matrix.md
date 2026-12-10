@@ -2,6 +2,8 @@
 
 Reviewed 10 December 2026 against the running ASP.NET Core OpenAPI document at `/openapi/v1.json` (OpenAPI 3.1.1, 52 paths) and the frontend API client in `frontend/src/api.ts`. Backend response metadata was added to the route definitions during this review so the OpenAPI document now describes the response DTOs, including scan inventory wrappers.
 
+Latest verification update: the live document contained 52 paths and 81 schemas. Backend suites passed 20 integration and 43 unit tests; 11 PostgreSQL-dependent integration tests were skipped. Frontend checks passed typecheck, lint, 11 unit tests, 4 browser tests and production build. Same-origin `/api` and `/hubs` routing through Vite returned the expected 401 for unauthenticated requests; `/docs` returned the SPA and survived refresh. Production Nginx route configuration now includes `/api/`, `/hubs/`, `/health`, `/openapi/` and SPA fallback, but could not be run because Docker/Nginx are unavailable. See the latest transport/auth results in [verification report](frontend-backend-integration-verification.md).
+
 All protected API requests use the same-origin session cookie and workspace scope. State-changing requests also require the CSRF marker and same-origin validation. Repository, intent, analysis, scan and graph reads apply workspace membership and resource ownership checks in backend services; installation URL generation requires workspace ownership. “UI state” describes the current implementation. Integration test status distinguishes automated mocked/fixture coverage from live authenticated service coverage.
 
 | Frontend page / action | HTTP method | Backend endpoint | Request DTO / query | Response DTO | Authentication | Authorization | Loading state | Success state | Error state | Integration test status |
@@ -49,4 +51,19 @@ All protected API requests use the same-origin session cookie and workspace scop
 - A few frontend-only surfaces are explicitly unavailable: notification feed, rule enable/disable, override history, consumer mapping administration, dashboard finding-category/check pass-fail/activity metrics, and separate GitHub check detail. The backend has some related endpoints but the UI does not yet connect to them; disabled or unavailable UI is not represented as working functionality.
 - Backend exposes symbols and dependency inventory for repository scans, but the current repository detail screen exposes file and endpoint metadata only; dependency visualization consumes the analysis graph endpoint.
 - GitHub App sign-in, installation, repository connection, scan, and Check Run publication are not live-verified. Local environment has no GitHub credentials/App configuration and the database health check is 503.
+
+## Backend route families without a production frontend action
+
+These are real backend endpoints in the OpenAPI document, but `frontend/src/api.ts` has no call or the current UI does not expose an action for them. They are not treated as integrated production features.
+
+| Backend endpoint family | Frontend status | Verification status |
+|---|---|---|
+| `GET /api/v1/tenants/{workspaceId}/repositories` and `/runs/{runId}` | Frontend uses the direct `/api/v1/repositories` catalog routes instead. | Present in OpenAPI; no UI request. |
+| `POST /api/v1/repositories/{id}/sync` | No sync control currently exposed. | Present in OpenAPI; no UI request. |
+| `GET /api/v1/repositories/{id}/symbols` and `/dependencies` | Repository detail exposes file and endpoint inventories; it has no symbol/dependency inventory screen. | Present in OpenAPI; no UI request. |
+| `POST /api/v1/pull-requests/{id}/analyse-intent`, intent run and intent-run findings routes | UI uses unified `POST .../analyse`, which returns the combined report. | Present in OpenAPI; no UI request. |
+| `POST /api/v1/pull-requests/{id}/analyse-impact` | UI uses the combined analysis pipeline; it reads the resulting graph/impact report. | Present in OpenAPI; no UI request. |
+| Intent exception override routes | No exception/override UI. | Present in OpenAPI; no UI request. |
+| Consumer mapping list/create/delete routes | No cross-repository mapping administration UI. | Present in OpenAPI; no UI request. |
+| Webhook `POST /api/webhooks/github` | Server-to-server GitHub callback, not a browser action. | OpenAPI path exists; signature tests pass, but live GitHub delivery was not tested. |
 
