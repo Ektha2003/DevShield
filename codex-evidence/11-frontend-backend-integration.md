@@ -11,7 +11,7 @@
 - **Live integration:** Not completed. `/health` returned 503; no GitHub App secrets configured; Docker unavailable. Unauthenticated probes correctly returned 401. PostgreSQL/GitHub-dependent tests were skipped.
 - **Review:** Actual route/DTO mismatch fixed and covered with API client test. Empty repository, failed report, cross-workspace authorization and partial analysis still need configured fixture verification.
 - **Implementation commit:** `d407a57` — `Verify frontend backend integration contract` (recorded by the follow-up evidence commit).
-- **Push verification:** Pending at evidence capture; remote verification to be recorded in the completion report.
+- **Push verification:** The integration commit and evidence update were pushed to `origin/main`; `git ls-remote origin refs/heads/main` returned `c796d8eab8859441a8b32a7bdb2812d2c2e47dc8`, matching local `HEAD` at that verification point. This verification note is committed in the follow-up evidence update.
 - **Human review:** Pending.
 - **Deployment/automation:** Not performed.
 - **Limitations:** TypeScript API declaration generator attempt was blocked by TypeScript 7 / generator peer dependency incompatibility. UI pagination and several unavailable administrative surfaces remain outstanding.
