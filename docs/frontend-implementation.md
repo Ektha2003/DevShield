@@ -2,7 +2,7 @@
 
 ## Runtime and design
 
-The client is a same-origin React + TypeScript SPA built with Vite and Tailwind. It has a dark-first responsive layout, optional light mode, keyboard-visible controls, compact repository metadata, a labeled illustrative landing-page preview and no fabricated live metrics. It uses TanStack Query, Zustand, React Hook Form, Zod, React Flow, Recharts, Lucide icons and reusable shadcn-style primitives.
+The client is a same-origin React + TypeScript SPA built with Vite and Tailwind. It defaults to a light palette across the landing page and workspace; users can switch the workspace to dark mode, and the preference persists. It has keyboard-visible controls, compact repository metadata, a labeled illustrative landing-page preview and no fabricated live metrics. It uses TanStack Query, Zustand, React Hook Form, Zod, React Flow, Recharts, Lucide icons and reusable shadcn-style primitives.
 
 ## API integration
 

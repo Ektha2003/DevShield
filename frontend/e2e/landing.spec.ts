@@ -9,6 +9,7 @@ test('public landing exposes product and sign-in entry', async ({ page }) => {
   await expect(page.getByRole('link', { name: /continue with github/i })).toHaveAttribute('href', '/api/v1/auth/github')
   await expect(page.getByRole('heading', { name: 'IntentLock' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'CodeRipple' })).toBeVisible()
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(244, 246, 251)')
 })
 
 test('public landing has no critical or serious axe violations', async ({ page }) => {
