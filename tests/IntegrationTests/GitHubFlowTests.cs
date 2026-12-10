@@ -214,7 +214,8 @@ public sealed class GitHubFlowTests
             host.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["GitHub:PublicOrigin"] = Origin, ["GitHub:WebhookSecret"] = WebhookSecret,
-                ["Auth:SigningKey"] = SigningKey
+                ["Auth:SigningKey"] = SigningKey,
+                ["Database:ApplyMigrationsOnStartup"] = "false"
             }));
             host.ConfigureServices(services =>
             {

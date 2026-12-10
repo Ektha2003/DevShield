@@ -19,7 +19,12 @@ public sealed class ApiFoundationTests
     public async Task DevelopmentOpenApiDescribesTheVersionedRepositoryRoutes()
     {
         await using var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(host => host.UseEnvironment("Development"));
+            .WithWebHostBuilder(host =>
+            {
+                host.UseEnvironment("Development");
+                host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                    new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = "false" }));
+            });
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync("/openapi/v1.json");
@@ -38,7 +43,11 @@ public sealed class ApiFoundationTests
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
             host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Auth:SigningKey"] = secret }));
+                new Dictionary<string, string?>
+                {
+                    ["Auth:SigningKey"] = secret,
+                    ["Database:ApplyMigrationsOnStartup"] = "false"
+                }));
             host.ConfigureServices(services => services.AddSingleton<IGitHubSessionStore, ActiveSession>());
         });
         using var client = factory.CreateClient();

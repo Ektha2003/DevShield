@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration;
 
 namespace DevShield.IntegrationTests;
 
@@ -14,13 +15,17 @@ public sealed class HealthEndpointTests
         HealthStatus status, HttpStatusCode expectedCode, string expectedBody)
     {
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+        {
+            host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = "false" }));
             host.ConfigureServices(services =>
                 services.PostConfigure<HealthCheckServiceOptions>(options =>
                 {
                     options.Registrations.Clear();
                     options.Registrations.Add(new HealthCheckRegistration("fixture",
                         _ => new FixedHealthCheck(status), null, null));
-                })));
+                }));
+        });
 
         using var client = factory.CreateClient();
         using var response = await client.GetAsync("/health");

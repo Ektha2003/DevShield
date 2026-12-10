@@ -15,12 +15,15 @@ docker compose up --no-build
 
 Open http://localhost:8080. The frontend proxies `/health` to the API. Compose waits for PostgreSQL, applies migrations in a one-shot service, then starts the API. PostgreSQL data persists in a named volume.
 
-For native development, set `ConnectionStrings__DevShield` to a PostgreSQL connection string, then run these commands from the repository root.
+For native development, store the PostgreSQL connection in .NET User Secrets and enable startup migrations. When the API starts, it applies pending EF Core migrations before accepting requests. For a local PostgreSQL server, use `Host=localhost`; the Compose API already uses its internal `db` hostname.
 
 ```sh
-dotnet run --project backend/DevShield.API -- migrate
+dotnet user-secrets set "ConnectionStrings:DevShield" "Host=localhost;Port=5432;Database=devshield;Username=postgres;Password=<your-local-password>" --project backend/DevShield.API
+dotnet user-secrets set "Database:ApplyMigrationsOnStartup" "true" --project backend/DevShield.API
 dotnet run --project backend/DevShield.API
 ```
+
+The explicit `migrate` command remains available for deployment or manual migration steps.
 
 In a second shell, run `npm --prefix frontend ci` and `npm --prefix frontend run dev`.
 

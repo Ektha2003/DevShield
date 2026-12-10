@@ -33,14 +33,16 @@ docker compose up --no-build
 
 The one-shot migrator waits for PostgreSQL. The Development API runs the Hangfire server in a dedicated schema, and PostgreSQL and the API have no published host port. The frontend serves `http://localhost:8080` and proxies health, API, hubs and OpenAPI locally.
 
-For native development, use PostgreSQL and set `ConnectionStrings__DevShield` with the environment or store the connection using development user secrets:
+For native development, use PostgreSQL and store the connection with development user secrets. Enable `Database:ApplyMigrationsOnStartup` to apply pending migrations before the API begins serving requests. The setting defaults to `false`; Compose continues to use its dedicated one-shot migration service.
 
 ```sh
-dotnet user-secrets set "ConnectionStrings:DevShield" "<local PostgreSQL connection string>" --project backend/DevShield.API
-dotnet run --project backend/DevShield.API -- migrate
+dotnet user-secrets set "ConnectionStrings:DevShield" "Host=localhost;Port=5432;Database=devshield;Username=postgres;Password=<your-local-password>" --project backend/DevShield.API
+dotnet user-secrets set "Database:ApplyMigrationsOnStartup" "true" --project backend/DevShield.API
 dotnet run --project backend/DevShield.API -- seed
 dotnet run --project backend/DevShield.API
 ```
+
+The explicit `dotnet run --project backend/DevShield.API -- migrate` command remains available for a standalone migration step. User Secrets keep local credentials outside tracked files. In Compose, the API connects to the `db` service and the migration job runs before the API container starts.
 
 Use the Development environment for user secrets, sample seeding and `/openapi/v1.json`. The seed is explicit and repeatable. It creates a sample workspace, member and pending repository. It does not create tokens, scans or analysis outcomes.
 

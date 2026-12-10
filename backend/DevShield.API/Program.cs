@@ -20,6 +20,24 @@ if (command is null)
 }
 
 var app = builder.Build();
+if (command is null && builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
+{
+    if (string.IsNullOrWhiteSpace(connectionString))
+    {
+        throw new InvalidOperationException(
+            "ConnectionStrings:DevShield is required when Database:ApplyMigrationsOnStartup is enabled.");
+    }
+
+    await using var migrationScope = app.Services.CreateAsyncScope();
+    var database = migrationScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var logger = migrationScope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    logger.LogInformation("Applying pending database migrations before starting the API.");
+    using var migrationTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+    using var migrationCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+        migrationTimeout.Token, app.Lifetime.ApplicationStopping);
+    await database.Database.MigrateAsync(migrationCancellation.Token);
+}
+
 if (command is not null)
 {
     if (string.IsNullOrWhiteSpace(connectionString))
