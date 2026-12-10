@@ -11,7 +11,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Vite proxies `/api`, `/health` and WebSocket-capable `/hubs` requests to `http://localhost:5071` by default. Override the development target with `DEV_API_PROXY_TARGET`, for example `DEV_API_PROXY_TARGET=http://localhost:5072`. The Development backend permits only the explicitly configured loopback Vite origin (`http://localhost:5173`) for CSRF/origin checks; GitHub's public OAuth origin remains HTTPS-only. Production requests use relative same-origin paths, and `nginx.conf` proxies `/api`, `/hubs`, `/health` and `/openapi` to the internal `api:8080` service. The browser only receives Secure, HttpOnly session cookies; GitHub OAuth tokens and App installation tokens stay server-side.
+Vite proxies `/api`, `/health` and WebSocket-capable `/hubs` requests to `https://0jc0rq3g-7235.inc1.devtunnels.ms` by default. Override the development target with `DEV_API_PROXY_TARGET` in `frontend/.env.local` when using another API host. The browser still makes same-origin requests to Vite; GitHub OAuth callback and cookie origins must be configured consistently with the browser origin. A separate API tunnel is not by itself proof that OAuth callback state cookies will round-trip. The Development backend permits only the explicitly configured loopback Vite origin (`http://localhost:5173`) for CSRF/origin checks; GitHub's public OAuth origin remains HTTPS-only. Production requests use relative same-origin paths, and `nginx.conf` proxies `/api`, `/hubs`, `/health` and `/openapi` to the internal `api:8080` service. The browser only receives Secure, HttpOnly session cookies; GitHub OAuth tokens and App installation tokens stay server-side.
 
 ## Quality commands
 

@@ -22,6 +22,12 @@ The latest run was performed after adding production `/api` and `/hubs` routing 
 
 The frontend production shell no longer presents notifications as an inert button; the unavailable notification feed is shown as non-interactive unavailable status. The API client does not call unsupported routes. Remaining server endpoints without a frontend action (such as scan symbol/dependency inventory, intent overrides, consumer mappings and separate engine-only analysis) are documented as not integrated rather than represented as working UI controls.
 
+## Dev Tunnel proxy follow-up
+
+The Vite default and `frontend/.env.example` now target `https://0jc0rq3g-7235.inc1.devtunnels.ms`. Direct probes returned `/health` **200 Healthy**, OpenAPI **3.1.1 with 52 paths**, and unauthenticated `/api/v1/auth/me` **401**. A Vite instance launched with the resolved proxy target returned **401** for `/api/v1/auth/me`, as expected for an unauthenticated request.
+
+SignalR through this tunnel is still blocked: direct tunnel `POST /hubs/analysis/negotiate` returned the expected authentication **401**, but the same path through Vite returned **502**. The Vite proxy log reports a self-signed certificate during its `/hubs` upstream TLS connection, including when Node was launched with `--use-system-ca`. TLS validation was not disabled. OAuth sign-in was not exercised; using a separate API tunnel while browsing on `localhost` may also prevent the host-only OAuth state cookie from returning to the callback. Use a common browser-facing HTTPS origin for the frontend and OAuth callback or configure an appropriate trusted tunnel certificate before treating those flows as verified.
+
 ## Result
 
 The route and DTO review found and fixed one user-visible response-shape mismatch: repository file and endpoint inventory responses are nested as `{ scanId, page: { items, nextCursor } }`, while the frontend had read them as direct pages. The client and repository detail page now read the nested page; a client test covers the wrapper. Backend route metadata now publishes concrete response schemas for the APIs used by the client, and the connect request casing matches `ConnectRepositoryRequest.gitHubRepositoryId`.

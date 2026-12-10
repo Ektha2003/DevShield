@@ -5,7 +5,7 @@ import { loadEnv } from 'vite'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'DEV_')
-  const target = env.DEV_API_PROXY_TARGET || 'http://localhost:5071'
+  const target = env.DEV_API_PROXY_TARGET || 'https://0jc0rq3g-7235.inc1.devtunnels.ms'
 
   return {
     plugins: [react(), tailwindcss()],
