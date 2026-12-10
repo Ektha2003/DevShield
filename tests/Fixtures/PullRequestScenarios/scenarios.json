@@ -1,0 +1,350 @@
+[
+  {
+    "id": "IL-01",
+    "area": "intent",
+    "description": "Allowed source edit inside approved folder",
+    "expectedFinding": false,
+    "path": "src/Checkout.cs",
+    "status": "modified",
+    "allowed": [
+      "src/**"
+    ]
+  },
+  {
+    "id": "IL-02",
+    "area": "intent",
+    "description": "New documentation outside approved scope",
+    "expectedFinding": true,
+    "path": "docs/notes.md",
+    "status": "added",
+    "allowed": [
+      "src/**"
+    ]
+  },
+  {
+    "id": "IL-03",
+    "area": "intent",
+    "description": "Protected payment file modified",
+    "expectedFinding": true,
+    "path": "src/Payments/Payment.cs",
+    "status": "modified",
+    "allowed": [
+      "src/**"
+    ],
+    "protected": [
+      "src/Payments/**"
+    ]
+  },
+  {
+    "id": "IL-04",
+    "area": "intent",
+    "description": "Protected authorization file deleted",
+    "expectedFinding": true,
+    "path": "src/Auth/Policy.cs",
+    "status": "removed",
+    "allowed": [
+      "src/**"
+    ],
+    "protected": [
+      "src/Auth/**"
+    ]
+  },
+  {
+    "id": "IL-05",
+    "area": "intent",
+    "description": "Rename moves a file into protected path",
+    "expectedFinding": true,
+    "path": "src/Auth/Policy.cs",
+    "previousPath": "src/Features/Policy.cs",
+    "status": "renamed",
+    "allowed": [
+      "src/**"
+    ],
+    "protected": [
+      "src/Auth/**"
+    ]
+  },
+  {
+    "id": "IL-06",
+    "area": "intent",
+    "description": "Nested path matches recursive protected wildcard",
+    "expectedFinding": true,
+    "path": "src/Auth/Admin/Rules.cs",
+    "status": "modified",
+    "allowed": [
+      "src/**"
+    ],
+    "protected": [
+      "src/Auth/**"
+    ]
+  },
+  {
+    "id": "IL-07",
+    "area": "intent",
+    "description": "Lookalike path does not match protected segment",
+    "expectedFinding": false,
+    "path": "src/AuthBackup/Rules.cs",
+    "status": "modified",
+    "allowed": [
+      "src/**"
+    ],
+    "protected": [
+      "src/Auth/**"
+    ]
+  },
+  {
+    "id": "IL-08",
+    "area": "intent",
+    "description": "Changed path contains traversal and is incomplete",
+    "expectedFinding": null,
+    "path": "../secrets.txt",
+    "status": "modified",
+    "allowed": [
+      "**"
+    ]
+  },
+  {
+    "id": "IL-09",
+    "area": "intent",
+    "description": "Incomplete file comparison produces unknown verification",
+    "expectedFinding": null,
+    "path": "src/Checkout.cs",
+    "status": "modified",
+    "allowed": [
+      "src/**"
+    ],
+    "complete": false
+  },
+  {
+    "id": "IL-10",
+    "area": "intent",
+    "description": "Trusted required test passed",
+    "expectedFinding": false,
+    "testStatus": "pass"
+  },
+  {
+    "id": "IL-11",
+    "area": "intent",
+    "description": "Trusted required test failed",
+    "expectedFinding": true,
+    "testStatus": "fail"
+  },
+  {
+    "id": "IL-12",
+    "area": "intent",
+    "description": "Missing trusted required test remains incomplete",
+    "expectedFinding": null,
+    "testStatus": "missing"
+  },
+  {
+    "id": "IL-13",
+    "area": "intent",
+    "description": "Multiple approved globs allow test and source edits",
+    "expectedFinding": false,
+    "path": "tests/Checkout.test.tsx",
+    "status": "modified",
+    "allowed": [
+      "src/**",
+      "tests/**"
+    ]
+  },
+  {
+    "id": "IL-14",
+    "area": "intent",
+    "description": "Case-sensitive path mismatch is outside scope",
+    "expectedFinding": true,
+    "path": "Src/Checkout.cs",
+    "status": "modified",
+    "allowed": [
+      "src/**"
+    ]
+  },
+  {
+    "id": "API-01",
+    "area": "openapi",
+    "description": "Existing endpoint removed",
+    "expectedFinding": true,
+    "base": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"responses\":{\"200\":{}}}}}}",
+    "head": "{\"openapi\":\"3.0.3\",\"paths\":{}}"
+  },
+  {
+    "id": "API-02",
+    "area": "openapi",
+    "description": "POST operation replaced by PUT",
+    "expectedFinding": true,
+    "base": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"post\":{\"responses\":{\"200\":{}}}}}}",
+    "head": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"put\":{\"responses\":{\"200\":{}}}}}}"
+  },
+  {
+    "id": "API-03",
+    "area": "openapi",
+    "description": "Required request parameter added",
+    "expectedFinding": true,
+    "base": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"post\":{\"responses\":{\"200\":{}}}}}}",
+    "head": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"post\":{\"parameters\":[{\"name\":\"store\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{}}}}}}"
+  },
+  {
+    "id": "API-04",
+    "area": "openapi",
+    "description": "Response property removed",
+    "expectedFinding": true,
+    "base": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"total\":{\"type\":\"number\"},\"discount\":{\"type\":\"number\"}}}}}}}}}}}",
+    "head": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"total\":{\"type\":\"number\"}}}}}}}}}}}"
+  },
+  {
+    "id": "API-05",
+    "area": "openapi",
+    "description": "Optional response property added",
+    "expectedFinding": false,
+    "base": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"total\":{\"type\":\"number\"}}}}}}}}}}}",
+    "head": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"total\":{\"type\":\"number\"},\"discount\":{\"type\":\"number\"}}}}}}}}}}}"
+  },
+  {
+    "id": "API-06",
+    "area": "openapi",
+    "description": "New endpoint added",
+    "expectedFinding": false,
+    "base": "{\"openapi\":\"3.0.3\",\"paths\":{}}",
+    "head": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"responses\":{\"200\":{}}}}}}"
+  },
+  {
+    "id": "API-07",
+    "area": "openapi",
+    "description": "Response type changes from number to string",
+    "expectedFinding": true,
+    "base": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"number\"}}}}}}}}}",
+    "head": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"}}}}}}}}}"
+  },
+  {
+    "id": "API-08",
+    "area": "openapi",
+    "description": "Invalid contract remains unknown",
+    "expectedFinding": null,
+    "base": "{not-json",
+    "head": "{not-json"
+  },
+  {
+    "id": "API-09",
+    "area": "openapi",
+    "description": "Description-only change does not alter contract",
+    "expectedFinding": false,
+    "base": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"summary\":\"Old\",\"responses\":{\"200\":{}}}}}}",
+    "head": "{\"openapi\":\"3.0.3\",\"paths\":{\"/orders\":{\"get\":{\"summary\":\"New\",\"responses\":{\"200\":{}}}}}}"
+  },
+  {
+    "id": "DB-01",
+    "area": "migration",
+    "description": "New DropColumn in migration Up",
+    "expectedFinding": true,
+    "base": "class M : Migration { protected override void Up(MigrationBuilder m) {} }",
+    "head": "class M : Migration { protected override void Up(MigrationBuilder m) { m.DropColumn(name: \"Discount\", table: \"Orders\"); } }"
+  },
+  {
+    "id": "DB-02",
+    "area": "migration",
+    "description": "DropTable only in Down is ignored",
+    "expectedFinding": false,
+    "base": "class M : Migration { protected override void Up(MigrationBuilder m) {} protected override void Down(MigrationBuilder m) { m.DropTable(name: \"Orders\"); } }",
+    "head": "class M : Migration { protected override void Up(MigrationBuilder m) {} protected override void Down(MigrationBuilder m) { m.DropTable(name: \"Orders\"); } }"
+  },
+  {
+    "id": "DB-03",
+    "area": "migration",
+    "description": "New RenameColumn is potential schema risk",
+    "expectedFinding": true,
+    "base": "class M : Migration { protected override void Up(MigrationBuilder m) {} }",
+    "head": "class M : Migration { protected override void Up(MigrationBuilder m) { m.RenameColumn(name: \"Code\", table: \"Orders\", newName: \"Coupon\"); } }"
+  },
+  {
+    "id": "DB-04",
+    "area": "migration",
+    "description": "Nullability tightened from nullable to required",
+    "expectedFinding": true,
+    "base": "class M : Migration { protected override void Up(MigrationBuilder m) {} }",
+    "head": "class M : Migration { protected override void Up(MigrationBuilder m) { m.AlterColumn<string>(name: \"Code\", table: \"Orders\", oldNullable: true, nullable: false); } }"
+  },
+  {
+    "id": "GR-01",
+    "area": "graph",
+    "description": "Explicit cross-repository provider-to-consumer mapping is traversed",
+    "expectedFinding": true,
+    "root": "api",
+    "crossRepository": true,
+    "nodes": [
+      "api",
+      "client"
+    ],
+    "edges": [
+      [
+        "client",
+        "api",
+        "ConsumesApi"
+      ]
+    ]
+  },
+  {
+    "id": "GR-02",
+    "area": "graph",
+    "description": "Transitive consumer is impacted",
+    "expectedFinding": true,
+    "root": "api",
+    "nodes": [
+      "api",
+      "client",
+      "screen"
+    ],
+    "edges": [
+      [
+        "client",
+        "api",
+        "ConsumesApi"
+      ],
+      [
+        "screen",
+        "client",
+        "Imports"
+      ]
+    ]
+  },
+  {
+    "id": "GR-03",
+    "area": "graph",
+    "description": "Disconnected node is unaffected",
+    "expectedFinding": false,
+    "root": "api",
+    "nodes": [
+      "api",
+      "unrelated"
+    ],
+    "edges": []
+  },
+  {
+    "id": "GR-04",
+    "area": "graph",
+    "description": "Cycle terminates and returns finite impacted nodes",
+    "expectedFinding": true,
+    "root": "api",
+    "nodes": [
+      "api",
+      "client",
+      "screen"
+    ],
+    "edges": [
+      [
+        "client",
+        "api",
+        "ConsumesApi"
+      ],
+      [
+        "screen",
+        "client",
+        "Imports"
+      ],
+      [
+        "api",
+        "screen",
+        "References"
+      ]
+    ]
+  }
+]

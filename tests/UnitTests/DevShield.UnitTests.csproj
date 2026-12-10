@@ -19,6 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\\Fixtures\\PullRequestScenarios\\**\\*" Link="Fixtures\\PullRequestScenarios\\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\backend\DevShield.Application\DevShield.Application.csproj" />
     <ProjectReference Include="..\..\backend\DevShield.Analysis\DevShield.Analysis.csproj" />
   </ItemGroup>
