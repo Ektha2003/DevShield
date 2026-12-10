@@ -31,4 +31,5 @@ The first axe run after the palette change found insufficient contrast in the da
 - Capabilities used: repository file inspection/patching, PowerShell, npm/Vitest/Vite and Playwright/axe in the local workspace.
 - GitHub API, OAuth and deployment were not needed or tested for this design change.
 - Model name and reasoning effort are unavailable here and require manual confirmation.
-- Commit and push result will be recorded after publication.
+- Commit: `d80ea3989d7466d2a40ec27aeacd7210499de120` (`feat(frontend): default to light theme`).
+- Push: `git push origin main` succeeded (`0a0c44d..d80ea39 main -> main`); `git ls-remote origin refs/heads/main` returned the same commit hash.
