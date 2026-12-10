@@ -7,3 +7,4 @@ Prompt excerpt: “Review the complete DevShield repository without assuming exi
 - Source-reviewed security controls and remaining medium findings are documented in [`docs/security-review.md`](../../docs/security-review.md).
 - Current limitations: no production Compose/Nginx workflow in repository; no independently isolated OS parser worker; PostgreSQL-backed authorization/OAuth/idempotency tests skipped due missing disposable PostgreSQL; no live GitHub/Docker environment.
 - Commands and actual results: [`docs/test-report.md`](../../docs/test-report.md). Model/reasoning settings require manual confirmation.
+- Review fixes and report commit `3db26a50379885e95c648b19b789c42fba4366cb` was pushed to `origin/main`; remote branch SHA was verified with `git ls-remote`.
