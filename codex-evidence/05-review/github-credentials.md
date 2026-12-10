@@ -15,3 +15,5 @@
 - OAuth authorization redirect reached GitHub sign-in; no human consent, callback exchange, live user/workspace creation or logout was exercised. Automated PostgreSQL-backed flow tests did exercise these paths against the mocked GitHub provider.
 - The exact local URLs are documented. GitHub App OAuth callback/setup settings and repository selection remain manual external configuration. Docker/production Nginx forwarded-header behavior was source-reviewed only, not runtime-tested.
 - Model/reasoning selections require manual confirmation. Human review is pending.
+
+Implementation commit: `71fe446`. Evidence updates are committed and pushed separately.

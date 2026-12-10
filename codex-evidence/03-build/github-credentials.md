@@ -38,4 +38,4 @@ Configured the existing User Secrets store for the API project. It contains the 
 - `docs/progress.md`
 - `codex-evidence/README.md` and lifecycle evidence files
 
-Commit and push are recorded after completion. Human review is pending. Model/reasoning details require manual confirmation.
+Implementation commit `71fe446` contains these changes. The follow-up evidence commit will record test results and is pushed with it. Human review is pending. Model/reasoning details require manual confirmation.

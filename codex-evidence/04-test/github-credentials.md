@@ -26,3 +26,5 @@
 The first frontend browser run after enabling HTTPS failed because Playwright was using an HTTP URL against the HTTPS dev server. The test server now explicitly disables HTTPS only for the isolated test process; rerun passed all four browser tests. An initial backend test run exposed fixture omissions for the newly correct App ID issuer and default JWT audience; fixtures were corrected, then the full PostgreSQL-backed run passed.
 
 No secret values, OAuth codes, tokens, cookies or private-key contents were recorded. Live OAuth callback, GitHub consent, App installation, repository selection/scanning, PR retrieval and Check Run publishing still require an authorized GitHub user and an installation. Model/reasoning details require manual confirmation.
+
+Implementation commit: `71fe446`. Evidence changes and the final remote push are recorded in the follow-up evidence commit.
