@@ -1,6 +1,27 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
+test('Install GitHub App starts a protected challenge and follows the returned URL', async ({page}) => {
+  const destination = 'https://github.com/apps/devshield-codeprotection/installations/new?state=test'
+  await page.route(destination, route => route.fulfill({body:'Installation fixture'}))
+  await page.route('**/hubs/**', route => route.abort())
+  await page.route('**/api/v1/**', route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/install-url')) {
+      const valid = route.request().method() === 'GET' && url.searchParams.get('workspaceId') === 'w'
+        && route.request().headers()['x-devshield-csrf'] === '1'
+        && url.origin === new URL(page.url()).origin
+      return route.fulfill(valid ? {json:{url:destination}} : {status:403})
+    }
+    return route.fulfill({json:url.pathname.endsWith('/me')
+      ? {id:'u',login:'dev',workspaces:[{id:'w',name:'Personal',role:'Owner'}]}
+      : url.pathname.endsWith('/installations') ? [] : {items:[],nextCursor:null}})
+  })
+  await page.goto('/app/repositories')
+  await page.getByRole('button',{name:'Install GitHub App'}).click()
+  await expect(page).toHaveURL(destination)
+})
+
 test('public landing exposes product and sign-in entry', async ({ page }) => {
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"title":"Unauthorized"}' }))
   await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"title":"Unauthorized"}' }))

@@ -65,7 +65,10 @@ export const api = {
   logout: () => post<void>('/api/v1/auth/logout'),
   repositories: (w: string) => get<Page<Repository>>('/api/v1/repositories?workspaceId=' + q(w)),
   repository: (w: string, id: string) => get<Repository>('/api/v1/repositories/' + q(id) + '?workspaceId=' + q(w)),
-  installUrl: (w: string) => get<{ url: string }>('/api/v1/github/install-url?workspaceId=' + q(w)),
+  // This GET creates an installation challenge and requires the same marker as writes.
+  installUrl: (w: string) => raw<{ url: string }>('/api/v1/github/install-url?workspaceId=' + q(w), {
+    headers: { 'X-DevShield-CSRF': '1' },
+  }),
   installations: (w: string) => get<Installation[]>('/api/v1/github/installations?workspaceId=' + q(w)),
   installationRepositories: (w: string, id: string) => get<InstallationRepository[]>('/api/v1/github/installations/' + q(id) + '/repositories?workspaceId=' + q(w)),
   connectRepository: (workspaceId: string, installationId: string, gitHubRepositoryId: number) => post<Repository>('/api/v1/repositories', { workspaceId, installationId, gitHubRepositoryId } satisfies ConnectRepositoryRequest),

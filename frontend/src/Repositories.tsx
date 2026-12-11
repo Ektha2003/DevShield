@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Check, Plus } from 'lucide-react'
-import { api, type Repository, type User } from './api'
+import { api, ApiError, type Repository, type User } from './api'
 import { Badge } from './components/ui'
 import { useUi } from './store'
 
@@ -28,7 +28,9 @@ export default function Repositories({ user }: { user: User }) {
   const connect = useMutation({ mutationFn: (repositoryId: number) => api.connectRepository(active.id, installation, repositoryId), onSuccess: async () => { await cache.invalidateQueries({ queryKey: ['repositories', active.id] }) } })
   const connectedNames = new Set(repos.data?.items.map((repo) => repo.fullName.toLowerCase()) ?? [])
   return <div className="page"><header className="page-heading"><div><small>REPOSITORIES</small><h1>Connected repositories</h1><p>Choose only repositories authorized by your GitHub App installation.</p></div><button className="button primary" onClick={() => install.mutate()}><Plus size={15}/> Install GitHub App</button></header>
-    {install.isError && <Missing text="GitHub App installation could not be started. Check server configuration."/>}
+    {install.isError && <Missing text={install.error instanceof ApiError && install.error.status === 403
+      ? 'Installation denied. Sign in again as a workspace owner and retry.'
+      : 'Could not start GitHub App installation. Please try again.'}/>}
     <section className="panel"><h2>Connected</h2><RepoCards repos={repos.data?.items ?? []} loading={repos.isPending} error={repos.isError}/></section>
     <section className="panel"><div className="panel-title"><div><h2>Select authorized repositories</h2><p>Repository access is verified by the server against the installation.</p></div></div>
       {installations.isError ? <Missing text="GitHub installations are unavailable for this workspace."/> : installations.isPending ? <p role="status">Loading GitHub installations…</p> : !installations.data?.length ? <Empty title="No GitHub App installation found" text="Install DevShield for an organization or personal account, then return here."/> : <>
