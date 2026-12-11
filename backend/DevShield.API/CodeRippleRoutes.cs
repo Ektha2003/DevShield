@@ -6,7 +6,7 @@ using DevShield.Infrastructure.GitHub;
 using Hangfire;
 
 namespace DevShield.Api;
-
+//test
 internal static class CodeRippleRoutes
 {
     public static void AddCodeRipple(this IServiceCollection services)
