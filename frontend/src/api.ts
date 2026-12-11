@@ -76,6 +76,7 @@ export const api = {
   scan: (w: string, id: string) => post<Scan>('/api/v1/repositories/' + q(id) + '/scan?workspaceId=' + q(w)),
   files: (w: string, id: string) => get<ScanInventory<{id:string;path:string;kind:string;byteCount:number;blobSha:string}>>('/api/v1/repositories/' + q(id) + '/files?workspaceId=' + q(w)),
   endpoints: (w: string, id: string) => get<ScanInventory<{id:string;path:string;route:string;method:string;evidenceKind:string}>>('/api/v1/repositories/' + q(id) + '/endpoints?workspaceId=' + q(w)),
+  syncPulls: (w: string, id: string) => post<void>('/api/v1/repositories/' + q(id) + '/pull-requests/sync?workspaceId=' + q(w)),
   pulls: (w: string, id: string) => get<Pull[]>('/api/v1/repositories/' + q(id) + '/pull-requests?workspaceId=' + q(w)),
   pullDetail: (w: string, id: string) => get<Pull & {baseSha:string;closedAtUtc:string|null;activeAnalysisId:string|null}>('/api/v1/pull-requests/' + q(id) + '?workspaceId=' + q(w)),
   analyze: (w: string, id: string) => post<Analysis>('/api/v1/pull-requests/' + q(id) + '/analyse?workspaceId=' + q(w)),

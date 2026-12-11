@@ -120,6 +120,29 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
         throw new GitHubUnavailableException("Installation repository listing exceeded the configured page limit.");
     }
 
+    public async Task<IReadOnlyList<GitHubPullInfo>> OpenPullsAsync(long installation, long repository,
+        string fullName, CancellationToken cancellationToken)
+    {
+        var prefix = IntentPrefix(fullName);
+        var token = await IssueIntentTokenAsync(installation, repository, cancellationToken, includeActions: false);
+        var result = new Dictionary<int, GitHubPullInfo>();
+        for (var page = 1; page <= 10; page++)
+        {
+            var rows = await GetAsync<Pull[]>($"{prefix}/pulls?state=open&sort=created&direction=desc&per_page=50&page={page}",
+                token, cancellationToken);
+            foreach (var row in rows)
+            {
+                if (row.Base.Repo?.Id != repository || row.Number <= 0 || string.IsNullOrWhiteSpace(row.Base.Sha)
+                    || string.IsNullOrWhiteSpace(row.Head.Sha))
+                    throw new GitHubUnavailableException("Invalid pull request metadata.");
+                result[row.Number] = new GitHubPullInfo(row.Number, row.Title, row.State, row.Head.Repo?.Id,
+                    row.Base.Sha, row.Head.Sha, row.Base.Ref, row.Draft);
+            }
+            if (rows.Length < 50) return result.Values.ToArray();
+        }
+        throw new GitHubUnavailableException("Pull request sync exceeded the page limit.");
+    }
+
     public async Task<GitHubPullInfo> PullAsync(long installationId, string fullName, int number,
         CancellationToken cancellationToken)
     {

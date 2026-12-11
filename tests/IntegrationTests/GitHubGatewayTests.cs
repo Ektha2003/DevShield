@@ -36,6 +36,9 @@ public sealed class GitHubGatewayTests
         gateway.Invalidate(201);
         await gateway.RepositoriesAsync(201, default);
         Assert.Equal(2, requests.TokenRequests);
+        var pull = Assert.Single(await gateway.OpenPullsAsync(201, 301, "fixture/repo", default));
+        Assert.Equal(42, pull.Number);
+        Assert.Equal("main", pull.BaseBranch);
     }
 
     [Fact]
@@ -101,6 +104,16 @@ public sealed class GitHubGatewayTests
             }
 
             Assert.Equal("fixture-installation", token);
+            if (request.RequestUri.AbsolutePath == "/repos/fixture/repo/pulls")
+            {
+                Assert.Contains("state=open", request.RequestUri.Query);
+                var branch = new { sha = new string('a', 40), @ref = "main", repo = new { id = 301 } };
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new[] { new { number = 42, title = "Example", state = "open",
+                        @base = branch, head = branch, draft = false } })
+                });
+            }
             RepositoryRequests++;
             var page = QueryHelpers.ParseQuery(request.RequestUri.Query)["page"] == "1" ? 1 : 2;
             var response = new HttpResponseMessage(HttpStatusCode.OK)

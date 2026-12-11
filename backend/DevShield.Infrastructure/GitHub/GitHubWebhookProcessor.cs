@@ -73,11 +73,45 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task<bool> SyncOpenAsync(Guid user, Guid workspace, Guid id, GitHubGateway gateway,
+        CancellationToken token)
+    {
+        if (!await installations.IsOwnerAsync(user, workspace, token)) return false;
+        var query = from repo in database.Repositories
+                    join app in database.GitHubInstallations on repo.GitHubInstallationId equals app.Id
+                    where repo.Id == id && repo.WorkspaceId == workspace && app.WorkspaceId == workspace &&
+                        app.SuspendedAtUtc == null && repo.Status == RepositoryStatus.Connected
+                    select new { Repo = repo, Installation = app.GitHubInstallationId };
+        var candidate = await query.AsNoTracking().SingleOrDefaultAsync(token);
+        if (candidate is null) return false;
+        await using var transaction = await database.Database.BeginTransactionAsync(token);
+        await IntegrationLocks.LockAsync(database, InstallationService.Key(candidate.Installation), token);
+        var current = await query.SingleOrDefaultAsync(token);
+        if (current is null || current.Installation != candidate.Installation ||
+            !await installations.IsOwnerAsync(user, workspace, token)) return false;
+        await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(id), token);
+        var rows = await gateway.OpenPullsAsync(current.Installation, current.Repo.GitHubRepositoryId,
+            current.Repo.FullName, token);
+        foreach (var row in rows)
+        {
+            await ApplyPullAsync(current.Repo, row, token);
+            await database.SaveChangesAsync(token);
+        }
+        await transaction.CommitAsync(token);
+        return true;
+    }
+
     private async Task ProjectPullAsync(GitHubInstallation installation, Repository repository, int number,
         CancellationToken cancellationToken)
     {
         await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repository.Id), cancellationToken);
         var remote = await github.PullAsync(installation.GitHubInstallationId, repository.FullName, number, cancellationToken);
+        await ApplyPullAsync(repository, remote, cancellationToken);
+    }
+
+    private async Task ApplyPullAsync(Repository repository, GitHubPullInfo remote, CancellationToken cancellationToken)
+    {
+        var number = remote.Number;
         var pull = await database.PullRequests.SingleOrDefaultAsync(item => item.WorkspaceId == repository.WorkspaceId &&
             item.RepositoryId == repository.Id && item.Number == number, cancellationToken);
         if (remote.HeadRepositoryId != repository.GitHubRepositoryId || remote.State != "open" || remote.Draft)

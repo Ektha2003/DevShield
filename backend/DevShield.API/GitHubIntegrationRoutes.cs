@@ -59,6 +59,7 @@ internal static class GitHubIntegrationRoutes
             .Produces<GitHubRepositoryInfo[]>().ProducesProblem(StatusCodes.Status404NotFound);
 
         var repos = api.MapGroup("/repositories").RequireAuthorization().RequireRateLimiting("github-management");
+        repos.MapPost("/{id:guid}/pull-requests/sync", SyncOpenPulls).Produces(204).ProducesProblem(403).ProducesProblem(404);
         repos.MapPost("", Connect).Produces<RepositorySummary>().ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesValidationProblem();
         repos.MapGet("", ListRepositories).Produces<Page<RepositorySummary>>().ProducesValidationProblem();
@@ -191,6 +192,15 @@ internal static class GitHubIntegrationRoutes
 
         var result = await catalog.FindAsync(user, workspaceId, id, cancellationToken);
         return result is null ? Results.Problem(statusCode: 404) : Results.Ok(result);
+    }
+
+    private static async Task<IResult> SyncOpenPulls(Guid id, Guid workspaceId, HttpContext context,
+        IConfiguration config, GitHubWebhookProcessor processor, GitHubGateway gateway, CancellationToken token)
+    {
+        if (!GitHubAuthRoutes.IsSameOriginWrite(context, config)) return Results.Problem(statusCode: 403);
+        return ApiFoundation.TryGetUserId(context.User, out var user) &&
+            await processor.SyncOpenAsync(user, workspaceId, id, gateway, token)
+            ? Results.NoContent() : Results.Problem(statusCode: 404);
     }
 
     private static Task<IResult> Disconnect(Guid id, Guid workspaceId, HttpContext context, IConfiguration config,

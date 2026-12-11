@@ -79,3 +79,23 @@ test('workspace links render their own pages in both themes and on mobile', asyn
   await page.reload()
   await expect(page.getByRole('heading',{name:'Protection rules'})).toBeVisible()
 })
+
+test('owner can import a missed pull request', async ({page}) => {
+  let imported=false
+  await page.route('**/hubs/**',route=>route.abort())
+  await page.route('**/api/v1/**',route=>{
+    const req=route.request()
+    const url=new URL(req.url())
+    if(url.pathname.endsWith('/repositories/r/pull-requests/sync')){
+      imported=req.method()==='POST' && req.headers()['x-devshield-csrf']==='1' && url.searchParams.get('workspaceId')==='w'
+      return route.fulfill({status:imported?204:403})
+    }
+    if(url.pathname.endsWith('/me'))return route.fulfill({json:{login:'dev',workspaces:[{id:'w',name:'Personal',role:'Owner'}]}})
+    if(url.pathname.endsWith('/repositories'))return route.fulfill({json:{items:[{id:'r',fullName:'dev/repo',status:'Connected'}]}})
+    return route.fulfill({json:imported?[{id:'p',number:42,title:'Checkout',headSha:'abcd'}]:[]})
+  })
+  await page.goto('/app/pull-requests')
+  await expect(page.getByText('No tracked pull requests')).toBeVisible()
+  await page.getByRole('button',{name:'Sync from GitHub'}).click()
+  await expect(page.getByText('#42 Checkout')).toBeVisible()
+})
