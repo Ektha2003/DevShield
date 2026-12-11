@@ -20,12 +20,12 @@ test('public landing has no critical or serious axe violations', async ({ page }
   expect(results.violations.filter((violation) => ['critical', 'serious'].includes(violation.impact ?? ''))).toEqual([])
 })
 
-test('protected workspace sends an expired session back to GitHub sign-in', async ({ page }) => {
+test('protected workspace offers sign-in on the requested route', async ({ page }) => {
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"title":"Unauthorized"}' }))
   await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"title":"Unauthorized"}' }))
   await page.goto('/app/onboarding')
-  await expect(page.getByRole('link', { name: /continue with github/i })).toBeVisible()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('link', { name: /sign in with github/i })).toBeVisible()
+  await expect(page).toHaveURL(/onboarding$/)
 })
 
 test('direct documentation route and refresh return the SPA page', async ({ page }) => {
@@ -33,4 +33,28 @@ test('direct documentation route and refresh return the SPA page', async ({ page
   await expect(page.getByRole('heading', { name: 'DevShield documentation' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'DevShield documentation' })).toBeVisible()
+})
+
+test('workspace links render their own pages in both themes and on mobile', async ({page}) => {
+  await page.route('**/api/v1/**', route => route.fulfill({json: route.request().url().endsWith('/me')
+    ? {login:'dev',id:'u',workspaces:[{id:'w',name:'Personal',role:'Owner'}]}
+    : /trends|installations/.test(route.request().url()) ? [] : {items:[],nextCursor:null,total:0}}))
+  await page.route('**/hubs/**', route => route.abort())
+  await page.goto('/app')
+  await expect(page.getByRole('heading',{name:'Change intelligence'})).toBeVisible()
+  for (const theme of ['light','dark']) {
+    await expect(page.locator('.theme-'+theme)).toBeVisible()
+    const result = await new AxeBuilder({page}).withRules(['color-contrast']).analyze()
+    expect.soft(result.violations.flatMap(v=>v.nodes.map(n=>n.target))).toEqual([])
+    await page.getByRole('button',{name:/switch to/i}).click()
+  }
+  await page.getByRole('link',{name:'Repositories',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Connected repositories'})).toBeVisible()
+  await page.setViewportSize({width:375,height:800})
+  await page.getByRole('button',{name:'Open navigation'}).click()
+  await page.getByRole('link',{name:'Protection rules'}).click()
+  await expect(page.getByRole('heading',{name:'Protection rules'})).toBeVisible()
+  await expect(page.locator('.sidebar')).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('heading',{name:'Protection rules'})).toBeVisible()
 })
