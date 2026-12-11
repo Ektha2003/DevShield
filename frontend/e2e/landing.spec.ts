@@ -1,6 +1,34 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
+test('workspace refresh centers the spinner and label on desktop and mobile', async ({page}) => {
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/v1/auth/me', async route => {
+    await pending
+    await route.fulfill({status: 503})
+  })
+  try {
+    await page.goto('/app', {waitUntil:'domcontentloaded'})
+    await page.reload({waitUntil:'domcontentloaded'})
+    const loader = page.getByRole('status').filter({hasText:'Loading workspace'})
+    await expect(loader).toBeVisible()
+    for (const size of [{width:1280,height:800},{width:375,height:812}]) {
+      await page.setViewportSize(size)
+      const offset = await loader.evaluate(element => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const box = range.getBoundingClientRect()
+        return Math.max(Math.abs(box.left + box.width/2 - innerWidth/2),
+          Math.abs(box.top + box.height/2 - innerHeight/2))
+      })
+      expect(offset).toBeLessThan(3)
+    }
+  } finally {
+    release()
+  }
+})
+
 test('Install GitHub App starts a protected challenge and follows the returned URL', async ({page}) => {
   const destination = 'https://github.com/apps/devshield-codeprotection/installations/new?state=test'
   await page.route(destination, route => route.fulfill({body:'Installation fixture'}))
