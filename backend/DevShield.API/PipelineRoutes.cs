@@ -15,6 +15,10 @@ internal static class PipelineRoutes
 {
     internal static void AddPipeline(this IServiceCollection services, IConfiguration configuration)
     {
+        if (configuration["PublicAppUrl"] is { Length: > 0 } configured &&
+            (!Uri.TryCreate(configured, UriKind.Absolute, out var origin) || origin.Scheme != Uri.UriSchemeHttps ||
+             origin.PathAndQuery != "/" || origin.UserInfo.Length != 0 || origin.Fragment.Length != 0))
+            throw new InvalidOperationException("PublicAppUrl must be an HTTPS origin.");
         var risk = configuration.GetSection("Risk").Get<RiskPolicy>() ?? new RiskPolicy();
         if (!Enum.IsDefined(risk.ConfirmedFloor) || !Enum.IsDefined(risk.PotentialCeiling) ||
             !Enum.IsDefined(risk.IncompleteFloor))
@@ -72,9 +76,9 @@ internal static class PipelineRoutes
         return Accepted(await queue.RequestAsync(Subject(user), workspaceId, id, token), workspaceId);
     }
 
-    private static async Task<IResult> List(Guid workspaceId, Guid? repositoryId, Guid? cursor, int? pageSize,
+    private static async Task<IResult> List(Guid workspaceId, Guid? repositoryId, Guid? cursor, int? pageSize, bool? includeSuperseded,
         ClaimsPrincipal user, PipelineQueries queries, CancellationToken token) =>
-        Results.Ok(await queries.ListAsync(Subject(user), workspaceId, repositoryId, cursor, PageLimit(pageSize), token));
+        Results.Ok(await queries.ListAsync(Subject(user), workspaceId, repositoryId, cursor, PageLimit(pageSize), token, includeSuperseded == true));
 
     private static async Task<IResult> Report(Guid id, Guid workspaceId, ClaimsPrincipal user, PipelineQueries queries,
         CancellationToken token) => Found(await queries.GetAsync(Subject(user), workspaceId, id, token));

@@ -13,27 +13,39 @@ using Microsoft.Extensions.Configuration;
 namespace DevShield.Infrastructure.GitHub;
 
 public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfiguration configuration,
-    IMemoryCache cache, TimeProvider time) : IGitHubGateway
+    IMemoryCache cache, TimeProvider time) : IGitHubGateway, IGitHubClaimGateway
 {
     public const string ClientName = "DevShield.GitHub";
     private readonly SemaphoreSlim tokenLock = new(1, 1);
     private long retryAtUtcTicks;
 
-    public string AuthorizationUrl(string state, string verifier) =>
+    public string AuthorizationUrl(string state, string verifier) => AuthorizationUrl(state, verifier, Required("ClientId"));
+
+    public string ClaimAuthorizationUrl(string state, string verifier) =>
+        AuthorizationUrl(state, verifier, Required("AppClientId"));
+
+    private string AuthorizationUrl(string state, string verifier, string clientId) =>
         "https://github.com/login/oauth/authorize?" + Query(
-            ("client_id", Required("ClientId")), ("redirect_uri", CallbackUrl()), ("state", state),
+            ("client_id", clientId), ("redirect_uri", CallbackUrl()), ("state", state),
             ("code_challenge", IntegrationSecrets.Challenge(verifier)), ("code_challenge_method", "S256"));
 
     public string InstallationUrl(string state) =>
         $"https://github.com/apps/{Uri.EscapeDataString(Required("AppSlug"))}/installations/new?{Query(("state", state))}";
 
-    public async Task<string?> ExchangeAsync(string code, string verifier, CancellationToken cancellationToken)
+    public Task<string?> ExchangeAsync(string code, string verifier, CancellationToken cancellationToken) =>
+        ExchangeAsync(code, verifier, Required("ClientId"), Required("ClientSecret"), cancellationToken);
+
+    public Task<string?> ExchangeClaimAsync(string code, string verifier, CancellationToken token) =>
+        ExchangeAsync(code, verifier, Required("AppClientId"), Required("AppClientSecret"), token);
+
+    private async Task<string?> ExchangeAsync(string code, string verifier, string clientId, string clientSecret,
+        CancellationToken cancellationToken)
     {
         var response = await SendAsync(
             HttpMethod.Post, "https://github.com/login/oauth/access_token", null,
             new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["client_id"] = Required("ClientId"), ["client_secret"] = Required("ClientSecret"),
+                ["client_id"] = clientId, ["client_secret"] = clientSecret,
                 ["redirect_uri"] = CallbackUrl(), ["code"] = code, ["code_verifier"] = verifier
             }), cancellationToken);
         using (response)
@@ -121,9 +133,9 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
     }
 
     public async Task<IReadOnlyList<GitHubPullInfo>> OpenPullsAsync(long installation, long repository,
-        string fullName, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
-        var prefix = IntentPrefix(fullName);
+        var prefix = $"repositories/{repository}";
         var token = await IssueIntentTokenAsync(installation, repository, cancellationToken, includeActions: false);
         var result = new Dictionary<int, GitHubPullInfo>();
         for (var page = 1; page <= 10; page++)
@@ -164,6 +176,24 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
 
         return new GitHubPullInfo(pull.Number, pull.Title, pull.State, pull.Head.Repo?.Id, pull.Base.Sha, pull.Head.Sha,
             pull.Base.Ref, pull.Draft);
+    }
+
+    private sealed record InstallationPage(Installation[] Installations);
+
+    public async Task<IReadOnlyList<ClaimableInstallation>> AccessibleInstallationsAsync(string userToken, CancellationToken token)
+    {
+        var appId = AppId();
+        var result = new List<ClaimableInstallation>();
+        for (var page = 1; page <= 50; page++)
+        {
+            using var response = await SendAsync(HttpMethod.Get, ApiUrl($"user/installations?per_page=100&page={page}"),
+                userToken, null, token);
+            var data = await ReadAsync<InstallationPage>(response, token);
+            result.AddRange(data.Installations.Where(item => item.AppId == appId && item.SuspendedAt is null)
+                .Select(item => new ClaimableInstallation(item.Id, item.Account.Login)));
+            if (!HasNextPage(response)) return result;
+        }
+        throw new GitHubUnavailableException("Installation discovery exceeded the page limit.");
     }
 
     public void Invalidate(long installationId) => cache.Remove(TokenKey(installationId));

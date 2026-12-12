@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DevShield.Application;
 using DevShield.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -7,11 +8,19 @@ namespace DevShield.Infrastructure.GitHub;
 public sealed record InstallationSummary(Guid Id, long GitHubId, string AccountLogin, bool Suspended);
 public sealed record ConnectRepositoryRequest(Guid WorkspaceId, Guid InstallationId, long GitHubRepositoryId);
 
+public sealed class RepositoryConnectionException(int status, string message) : Exception(message)
+{
+    public int Status { get; } = status;
+}
+
 public sealed class InstallationService(ApplicationDbContext database, IGitHubGateway github, TimeProvider time)
 {
     public Task<bool> IsOwnerAsync(Guid user, Guid workspace, CancellationToken cancellationToken) =>
         database.WorkspaceMembers.AnyAsync(member => member.WorkspaceId == workspace && member.UserId == user &&
             member.Role == WorkspaceRole.Owner, cancellationToken);
+
+    public Task<bool> IsIdentityAsync(Guid userId, long gitHubId, CancellationToken token) =>
+        database.Users.AnyAsync(user => user.Id == userId && user.GitHubUserId == gitHubId, token);
 
     public async Task<bool> BindInstallationAsync(Guid userId, Guid workspace, long installationNumber,
         GitHubIdentity identity, string userToken, CancellationToken cancellationToken)
@@ -65,7 +74,7 @@ public sealed class InstallationService(ApplicationDbContext database, IGitHubGa
 
     public async Task<IReadOnlyList<InstallationSummary>> ListAsync(Guid workspace, CancellationToken cancellationToken) =>
         await database.GitHubInstallations.AsNoTracking().Where(item => item.WorkspaceId == workspace)
-            .OrderBy(item => item.AccountLogin).ThenBy(item => item.Id).Select(item => new InstallationSummary(item.Id,
+            .OrderBy(item => item.SuspendedAtUtc != null).ThenBy(item => item.AccountLogin).ThenBy(item => item.Id).Select(item => new InstallationSummary(item.Id,
                 item.GitHubInstallationId, item.AccountLogin, item.SuspendedAtUtc != null)).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<GitHubRepositoryInfo>?> ListRepositoriesAsync(
@@ -96,29 +105,39 @@ public sealed class InstallationService(ApplicationDbContext database, IGitHubGa
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         await IntegrationLocks.LockAsync(database, Key(candidate.GitHubInstallationId), cancellationToken);
         var installation = await database.GitHubInstallations.SingleAsync(item => item.Id == candidate.Id, cancellationToken);
-        if (installation.SuspendedAtUtc is not null || !await IsOwnerAsync(user, request.WorkspaceId, cancellationToken))
+        if (!await IsOwnerAsync(user, request.WorkspaceId, cancellationToken))
+            throw new RepositoryConnectionException(403, "Only a workspace owner can connect a repository.");
+        if (installation.SuspendedAtUtc is not null)
         {
-            return null;
+            throw new RepositoryConnectionException(409, "This installation is suspended.");
         }
 
         var live = await github.InstallationAsync(installation.GitHubInstallationId, cancellationToken);
         if (!IsLive(installation, live))
         {
-            return null;
+            throw new RepositoryConnectionException(409, "GitHub installation access has been revoked or suspended.");
         }
 
         var repositories = await github.RepositoriesAsync(installation.GitHubInstallationId, cancellationToken);
         var remote = repositories.SingleOrDefault(item => item.Id == request.GitHubRepositoryId);
         if (remote is null)
         {
-            return null;
+            throw new RepositoryConnectionException(400, "This repository is outside the selected installation.");
         }
 
+        await IntegrationLocks.LockAsync(database, $"connect:{request.WorkspaceId}:{remote.Id}", cancellationToken);
         var existing = await database.Repositories.SingleOrDefaultAsync(item => item.WorkspaceId == request.WorkspaceId &&
             item.GitHubRepositoryId == request.GitHubRepositoryId, cancellationToken);
+        var needsImport = existing is null || existing.Status != RepositoryStatus.Connected ||
+            existing.GitHubInstallationId != installation.Id;
         if (existing is not null && existing.GitHubInstallationId != installation.Id)
         {
-            return null;
+            var previous = await database.GitHubInstallations.SingleAsync(item =>
+                item.WorkspaceId == request.WorkspaceId && item.Id == existing.GitHubInstallationId, cancellationToken);
+            if (previous.SuspendedAtUtc is null && IsLive(previous,
+                await github.InstallationAsync(previous.GitHubInstallationId, cancellationToken)))
+                throw new RepositoryConnectionException(409, "This repository is connected through another active installation.");
+            existing.GitHubInstallationId = installation.Id;
         }
 
         var repository = existing ?? new Repository
@@ -134,6 +153,16 @@ public sealed class InstallationService(ApplicationDbContext database, IGitHubGa
         repository.FullName = remote.FullName;
         repository.DefaultBranch = remote.DefaultBranch;
         repository.Status = RepositoryStatus.Connected;
+        if (needsImport)
+        {
+            database.WebhookDeliveries.Add(new WebhookDelivery
+            {
+                WorkspaceId = request.WorkspaceId, GitHubInstallationId = installation.Id, RepositoryId = repository.Id,
+                DeliveryId = Guid.NewGuid().ToString("D"), EventType = "repository_backfill",
+                EventMetadataJson = JsonSerializer.Serialize(new WebhookNotice(installation.GitHubInstallationId,
+                    "connect", remote.Id, RequestedBy: user))
+            });
+        }
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Summarize(repository);

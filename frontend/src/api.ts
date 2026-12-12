@@ -8,7 +8,7 @@ export type ConnectRepositoryRequest = { workspaceId: string; installationId: st
 export type Summary = { total: number; queued: number; running: number; partial: number; failed: number; cancelled: number; low: number; medium: number; high: number; critical: number }
 export type Day = { day: string; total: number; high: number; critical: number; incomplete: number }
 export type Pull = { id: string; number: number; title: string; targetBranch: string | null; headSha: string }
-export type Analysis = { id: string; repositoryId: string; pullRequestId: string; baseSha: string; headSha: string; mergeBaseSha: string | null; status: string; progress: number; riskLevel: string | null; summary: { risk: { level: string; confirmed: number; potential: number; informational: number; incomplete: number; requiredVerificationComplete: boolean; requiredVerificationPassed: boolean; reasons: { category: string; count: number; level: string; explanation: string }[] }; intentStatus: string; impactStatus: string; coverage: string[] } | null; checkState: string | null; createdAtUtc: string; finishedAtUtc: string | null; supersededAtUtc: string | null; intentVersionId: string | null; policyVersion: number }
+export type Analysis = { repositoryFullName?: string | null; pullRequestNumber?: number | null; pullRequestTitle?: string | null; id: string; repositoryId: string; pullRequestId: string; baseSha: string; headSha: string; mergeBaseSha: string | null; status: string; progress: number; riskLevel: string | null; summary: { risk: { level: string; confirmed: number; potential: number; informational: number; incomplete: number; requiredVerificationComplete: boolean; requiredVerificationPassed: boolean; reasons: { category: string; count: number; level: string; explanation: string }[] }; intentStatus: string; impactStatus: string; coverage: string[] } | null; checkState: string | null; createdAtUtc: string; finishedAtUtc: string | null; supersededAtUtc: string | null; intentVersionId: string | null; policyVersion: number }
 export type Finding = { id: string; analysisId: string; engine: string; rule: string; category: string; severity: string; confidence: string; path: string | null; line: number | null; summary: string; evidence: string | null; remediation: string | null; detectionStatus: string | null; baseSha: string | null; headSha: string | null; overrideId: string | null }
 export type TestSelector = { workflowId: number; workflowPath: string; recipeSha256: string; job: string; artifactName?: string | null }
 export type IntentRuleSpec = { type: string; path?: string | null; selector?: string | null; method?: string | null; test?: TestSelector | null; assertion?: string | null; expected?: unknown; severity?: string; description?: string | null }
@@ -47,7 +47,7 @@ export function actionError(error: unknown, fallback: string) {
   if (!(error instanceof ApiError)) return fallback
   if (error.status === 429) return 'Too many requests. Wait a minute and try again.'
   if (error.status === 401) return 'Your session expired. Sign in again.'
-  if ([0, 400, 409, 503].includes(error.status) && error.message !== 'Request failed') return error.message
+  if ([0, 400, 403, 404, 409, 410, 503].includes(error.status) && error.message !== 'Request failed') return error.message
   return fallback
 }
 
@@ -117,6 +117,9 @@ export const api = {
   installUrl: (w: string) => raw<{ url: string }>('/api/v1/github/install-url?workspaceId=' + q(w), {
     headers: { 'X-DevShield-CSRF': '1' },
   }),
+  startClaim: (w: string) => post<{url:string}>('/api/v1/github/claims/start?workspaceId='+q(w)),
+  claimChoices: (w: string) => get<{id:number;login:string}[]>('/api/v1/github/claims?workspaceId='+q(w)),
+  claim: (w: string, installation: number) => post<void>('/api/v1/github/claims/'+installation+'?workspaceId='+q(w)),
   installations: (w: string) => get<Installation[]>('/api/v1/github/installations?workspaceId=' + q(w)),
   installationRepositories: (w: string, id: string) => get<InstallationRepository[]>('/api/v1/github/installations/' + q(id) + '/repositories?workspaceId=' + q(w)),
   connectRepository: (workspaceId: string, installationId: string, gitHubRepositoryId: number) => post<Repository>('/api/v1/repositories', { workspaceId, installationId, gitHubRepositoryId } satisfies ConnectRepositoryRequest),
@@ -130,7 +133,7 @@ export const api = {
   analyze: (w: string, id: string) => post<Analysis>('/api/v1/pull-requests/' + q(id) + '/analyse?workspaceId=' + q(w)),
   summary: (w: string) => get<Summary>('/api/v1/dashboard/summary?workspaceId=' + q(w)),
   trends: (w: string) => get<Day[]>('/api/v1/dashboard/trends?workspaceId=' + q(w) + '&days=30'),
-  analyses: (w: string, pageSize = 50, cursor?: string | null) => get<Page<Analysis>>('/api/v1/analyses?workspaceId=' + q(w) + '&pageSize=' + pageSize + next(cursor)),
+  analyses: (w: string, pageSize = 50, cursor?: string | null, includeSuperseded = false) => get<Page<Analysis>>('/api/v1/analyses?workspaceId=' + q(w) + '&pageSize=' + pageSize + next(cursor) + (includeSuperseded ? '&includeSuperseded=true' : '')),
   analysis: (w: string, id: string) => get<Analysis>('/api/v1/analyses/' + q(id) + '?workspaceId=' + q(w)),
   findings: (w: string, id: string, cursor?: string | null) => get<Page<Finding>>('/api/v1/analyses/' + q(id) + '/findings?workspaceId=' + q(w) + next(cursor)),
   regression: (w: string, id: string) => get<RegressionReport>('/api/v1/analyses/' + q(id) + '/regression-results?workspaceId=' + q(w)),

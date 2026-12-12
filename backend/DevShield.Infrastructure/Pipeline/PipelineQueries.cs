@@ -36,7 +36,7 @@ public sealed class PipelineQueries(ApplicationDbContext database, TimeProvider 
     }
 
     public async Task<Page<PipelineReport>> ListAsync(Guid user, Guid workspace, Guid? repo, Guid? cursor, int limit,
-        CancellationToken token)
+        CancellationToken token, bool includeSuperseded = false)
     {
         var query = Visible(user, workspace);
         if (repo is Guid repository)
@@ -53,9 +53,17 @@ public sealed class PipelineQueries(ApplicationDbContext database, TimeProvider 
                 (item.CreatedAtUtc == timestamp.Value && item.Id.CompareTo(after) < 0));
         }
 
-        var rows = await query.OrderByDescending(item => item.CreatedAtUtc).ThenByDescending(item => item.Id)
-            .Take(limit + 1).ToListAsync(token);
-        var items = rows.Take(limit).Select(PipelineQueue.View).ToArray();
+        if (!includeSuperseded) query = query.Where(run => run.SupersededAtUtc == null);
+        var rows = await (from run in query
+                          join catalog in database.Repositories on run.RepositoryId equals catalog.Id
+                          join pull in database.PullRequests on run.PullRequestId equals pull.Id
+                          where catalog.WorkspaceId == workspace && pull.WorkspaceId == workspace && pull.RepositoryId == catalog.Id
+                          orderby run.CreatedAtUtc descending, run.Id descending
+                          select new { Run = run, catalog.FullName, pull.Number, pull.Title }).Take(limit + 1).ToListAsync(token);
+        var items = rows.Take(limit).Select(row => PipelineQueue.View(row.Run) with
+        {
+            RepositoryFullName = row.FullName, PullRequestNumber = row.Number, PullRequestTitle = row.Title
+        }).ToArray();
         return new Page<PipelineReport>(items, rows.Count > limit ? items[^1].Id : null);
     }
 

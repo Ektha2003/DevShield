@@ -16,6 +16,7 @@ internal static class GitHubIntegrationRoutes
     {
         services.AddMemoryCache();
         services.AddSingleton<GitHubGateway>();
+        services.AddSingleton<IGitHubClaimGateway>(provider => provider.GetRequiredService<GitHubGateway>());
         services.AddSingleton<IGitHubGateway>(provider => provider.GetRequiredService<GitHubGateway>());
         services.AddHttpClient(GitHubGateway.ClientName, client =>
         {
@@ -51,7 +52,8 @@ internal static class GitHubIntegrationRoutes
         var github = api.MapGroup("/github").RequireRateLimiting("github-management");
         github.MapGet("/install-url", InstallUrl).RequireAuthorization().Produces<InstallationUrlResponse>()
             .ProducesProblem(StatusCodes.Status403Forbidden);
-        github.MapGet("/setup", Setup).RequireRateLimiting("github-auth").Produces(StatusCodes.Status302Found)
+        GitHubClaimRoutes.Map(github);
+        github.MapGet("/setup", Setup).AddEndpointFilter(GitHubAuthRoutes.HandleProviderError).RequireRateLimiting("github-auth").Produces(StatusCodes.Status302Found)
             .ProducesProblem(StatusCodes.Status400BadRequest);
         github.MapGet("/installations", ListInstallations).RequireAuthorization().Produces<InstallationSummary[]>()
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -60,7 +62,7 @@ internal static class GitHubIntegrationRoutes
 
         var repos = api.MapGroup("/repositories").RequireAuthorization().RequireRateLimiting("github-management");
         repos.MapPost("/{id:guid}/pull-requests/sync", SyncOpenPulls).Produces(204).ProducesProblem(403).ProducesProblem(404);
-        repos.MapPost("", Connect).Produces<RepositorySummary>().ProducesProblem(StatusCodes.Status404NotFound)
+        repos.MapPost("", Connect).Produces<RepositorySummary>().ProducesProblem(400).ProducesProblem(403).ProducesProblem(409).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesValidationProblem();
         repos.MapGet("", ListRepositories).Produces<Page<RepositorySummary>>().ProducesValidationProblem();
         repos.MapGet("/{id:guid}", GetRepository).Produces<RepositorySummary>().ProducesProblem(StatusCodes.Status404NotFound);
@@ -97,7 +99,7 @@ internal static class GitHubIntegrationRoutes
         GitHubAuthRoutes.ProtectResponse(context);
         if (installation_id is not > 0)
         {
-            return Results.Problem("GitHub installation was not completed.", statusCode: 400);
+            return GitHubAuthRoutes.CallbackError(context, "GitHub installation was not completed.", 400);
         }
 
         var challenge = await challenges.ConsumeAsync(state, GitHubAuthRoutes.BrowserChallenge(context),
@@ -106,7 +108,7 @@ internal static class GitHubIntegrationRoutes
             challenge.WorkspaceId is not Guid workspace ||
             !await sessions.IsActiveAsync(user, session, cancellationToken))
         {
-            return Results.Problem("GitHub installation state could not be validated.", statusCode: 400);
+            return GitHubAuthRoutes.CallbackError(context, "GitHub installation state could not be validated.", 400);
         }
 
         var (oauthState, verifier) = await challenges.CreateAsync("bind", cancellationToken, user, workspace, session,
@@ -158,11 +160,18 @@ internal static class GitHubIntegrationRoutes
         if (!ApiFoundation.TryGetUserId(context.User, out var user) ||
             !await installations.IsOwnerAsync(user, request.WorkspaceId, cancellationToken))
         {
-            return Results.Problem(statusCode: 404);
+            return Results.Problem("Only a workspace owner can connect a repository.", statusCode: 403);
         }
 
-        var repository = await installations.ConnectAsync(user, request, cancellationToken);
-        return repository is null ? Results.Problem(statusCode: 404) : Results.Ok(repository);
+        try
+        {
+            var repository = await installations.ConnectAsync(user, request, cancellationToken);
+            return repository is null ? Results.Problem("Installation unavailable in this workspace.", statusCode: 404) : Results.Ok(repository);
+        }
+        catch (RepositoryConnectionException error)
+        {
+            return Results.Problem(error.Message, statusCode: error.Status);
+        }
     }
 
     private static async Task<IResult> ListRepositories(Guid workspaceId, Guid? cursor, int? pageSize, HttpContext context,

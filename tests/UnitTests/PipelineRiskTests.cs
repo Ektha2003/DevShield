@@ -5,6 +5,18 @@ namespace DevShield.UnitTests;
 
 public sealed class PipelineRiskTests
 {
+    [Theory]
+    [InlineData(false, true, AnalysisStatus.Completed, "Passed")]
+    [InlineData(false, false, AnalysisStatus.Partial, "Incomplete")]
+    [InlineData(true, true, AnalysisStatus.Completed, "Blocked")]
+    [InlineData(true, false, AnalysisStatus.Partial, "Blocked")]
+    [InlineData(true, false, AnalysisStatus.Cancelled, "Cancelled")]
+    public void RequiredVerdict(bool violation, bool complete, AnalysisStatus status, string expected)
+    {
+        RiskEvidence[] evidence = violation ? [new("IntentLock", FindingCategory.ConfirmedViolation, FindingSeverity.High, false)] : [];
+        Assert.Equal(expected, PipelineRiskCalculator.Calculate(evidence, new RiskPolicy(), complete).Verdict(status));
+    }
+
     [Fact]
     public void SeparatesConfirmedAdvisoryOverriddenAndIncompleteEvidence()
     {

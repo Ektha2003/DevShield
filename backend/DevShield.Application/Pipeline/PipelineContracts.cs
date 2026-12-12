@@ -14,7 +14,17 @@ public sealed class RiskPolicy
 
 public sealed record RiskReason(string Category, int Count, RiskLevel Level, string Explanation);
 public sealed record PipelineRisk(RiskLevel Level, int Confirmed, int Potential, int Informational, int Incomplete,
-    bool RequiredVerificationComplete, bool RequiredVerificationPassed, IReadOnlyList<RiskReason> Reasons);
+    bool RequiredVerificationComplete, bool RequiredVerificationPassed, IReadOnlyList<RiskReason> Reasons, bool HasRequiredViolation = false)
+{
+    public string Verdict(AnalysisStatus status) => status switch
+    {
+        AnalysisStatus.Cancelled => "Cancelled",
+        _ when HasRequiredViolation => "Blocked",
+        _ when !RequiredVerificationComplete => "Incomplete",
+        _ when RequiredVerificationPassed => "Passed",
+        _ => "Blocked"
+    };
+}
 public sealed record RiskEvidence(string Engine, FindingCategory Category, FindingSeverity Severity, bool Overridden);
 public sealed record PipelineInputs(string? TargetBranch, IntentInputs Intent, RippleInputs Ripple, RiskPolicy Policy);
 public sealed record PipelineSummary(PipelineRisk Risk, string IntentStatus, string ImpactStatus, string[] Coverage);
@@ -40,7 +50,8 @@ public sealed record ApprovedArtifact(long Id, string Digest, int Total, int Pas
 public sealed record PipelineReport(Guid Id, Guid RepositoryId, Guid PullRequestId, string BaseSha, string HeadSha,
     string? MergeBaseSha, AnalysisStatus Status, int Progress, RiskLevel? RiskLevel, PipelineSummary? Summary,
     string? CheckState, DateTimeOffset CreatedAtUtc, DateTimeOffset? FinishedAtUtc, DateTimeOffset? SupersededAtUtc,
-    Guid? IntentVersionId, int PolicyVersion);
+    Guid? IntentVersionId, int PolicyVersion, string? RepositoryFullName = null, int? PullRequestNumber = null,
+    string? PullRequestTitle = null);
 public sealed record PullDetails(Guid Id, Guid RepositoryId, int Number, string Title, string? TargetBranch,
     string BaseSha, string HeadSha, DateTimeOffset? ClosedAtUtc, Guid? ActiveAnalysisId);
 public sealed record PipelineFinding(Guid Id, Guid AnalysisId, string Engine, string Rule, FindingCategory Category,
@@ -91,7 +102,8 @@ public static class PipelineRiskCalculator
         }
 
         return new PipelineRisk(reasons.Select(reason => reason.Level).DefaultIfEmpty(RiskLevel.Low).Max(),
-            confirmed.Length, potential.Length, informational, gaps.Length, requiredComplete, requiredPassed, reasons);
+            confirmed.Length, potential.Length, informational, gaps.Length, requiredComplete, requiredPassed, reasons,
+            confirmed.Any(item => item.Engine == "IntentLock"));
     }
 
     private static RiskLevel Highest(IEnumerable<RiskEvidence> evidence) => evidence.Select(item => item.Severity switch

@@ -36,9 +36,21 @@ public sealed class GitHubGatewayTests
         gateway.Invalidate(201);
         await gateway.RepositoriesAsync(201, default);
         Assert.Equal(2, requests.TokenRequests);
-        var pull = Assert.Single(await gateway.OpenPullsAsync(201, 301, "fixture/repo", default));
+        var pull = Assert.Single(await gateway.OpenPullsAsync(201, 301, default));
         Assert.Equal(42, pull.Number);
         Assert.Equal("main", pull.BaseBranch);
+    }
+
+    [Fact]
+    public async Task ClaimUsesAppCredentialsAndReturnsOnlyActiveInstallationsOfTheConfiguredApp()
+    {
+        using var rsa = RSA.Create(2048);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var gateway = new GitHubGateway(new ClientFactory(new ProviderHandler(rsa)), Config(rsa), cache, TimeProvider.System);
+        var url = new Uri(gateway.ClaimAuthorizationUrl("state", "verifier"));
+        Assert.Equal("claim-fixture", QueryHelpers.ParseQuery(url.Query)["client_id"]);
+        var choices = await gateway.AccessibleInstallationsAsync("user-fixture", default);
+        Assert.Equal([201L, 202L], choices.Select(choice => choice.Id));
     }
 
     [Fact]
@@ -60,6 +72,7 @@ public sealed class GitHubGatewayTests
             ["GitHub:PublicOrigin"] = "https://devshield.test",
             ["GitHub:AppId"] = "5",
             ["GitHub:ClientId"] = "fixture",
+            ["GitHub:AppClientId"] = "claim-fixture",
             ["GitHub:PrivateKey"] = rsa.ExportPkcs8PrivateKeyPem()
         }).Build();
 
@@ -78,6 +91,22 @@ public sealed class GitHubGatewayTests
         {
             Assert.Equal("api.github.com", request.RequestUri!.Host);
             var token = request.Headers.Authorization!.Parameter!;
+            if (request.RequestUri.AbsolutePath == "/user/installations")
+            {
+                Assert.Equal("user-fixture", token);
+                var first = QueryHelpers.ParseQuery(request.RequestUri.Query)["page"] == "1";
+                var account = new { id = 101, login = "dev", type = "User" };
+                var pageResponse = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { installations = new[]{
+                        new { id = first ? 201 : 202, app_id = 5, account, suspended_at = (DateTimeOffset?)null },
+                        new { id = 300, app_id = 9, account, suspended_at = (DateTimeOffset?)null },
+                        new { id = 301, app_id = 5, account, suspended_at = (DateTimeOffset?)DateTimeOffset.UtcNow }
+                    } })
+                };
+                if (first) pageResponse.Headers.Add("Link", """<https://api.github.com/user/installations?page=2>; rel="next" """);
+                return Task.FromResult(pageResponse);
+            }
             if (request.RequestUri.AbsolutePath.EndsWith("/access_tokens", StringComparison.Ordinal))
             {
                 TokenRequests++;
@@ -104,7 +133,7 @@ public sealed class GitHubGatewayTests
             }
 
             Assert.Equal("fixture-installation", token);
-            if (request.RequestUri.AbsolutePath == "/repos/fixture/repo/pulls")
+            if (request.RequestUri.AbsolutePath == "/repositories/301/pulls")
             {
                 Assert.Contains("state=open", request.RequestUri.Query);
                 var branch = new { sha = new string('a', 40), @ref = "main", repo = new { id = 301 } };

@@ -19,7 +19,7 @@ internal static class GitHubAuthRoutes
         var auth = api.MapGroup("/auth");
         auth.MapGet("/github", Start).RequireRateLimiting("github-auth")
             .Produces(StatusCodes.Status302Found).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
-        auth.MapGet("/github/callback", Callback).RequireRateLimiting("github-auth")
+        auth.MapGet("/github/callback", Callback).AddEndpointFilter(HandleProviderError).RequireRateLimiting("github-auth")
             .Produces(StatusCodes.Status302Found).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden);
         auth.MapPost("/refresh", Refresh).RequireRateLimiting("github-auth")
@@ -48,27 +48,30 @@ internal static class GitHubAuthRoutes
 
     private static async Task<IResult> Callback(string? code, string? state, HttpContext context, IConfiguration config,
         GitHubChallengeStore challenges, IGitHubGateway github, IGitHubSessionStore sessions,
-        InstallationService installations, TimeProvider time, CancellationToken cancellationToken)
+        InstallationService installations, IGitHubClaimGateway claimGateway, Microsoft.Extensions.Caching.Memory.IMemoryCache cache, TimeProvider time, CancellationToken cancellationToken)
     {
         ProtectResponse(context);
         if (code is not { Length: > 0 and <= 256 } ||
             !context.Request.Cookies.TryGetValue(StateCookie, out var verifier))
         {
-            return Results.Problem("GitHub authorization could not be validated.", statusCode: 400);
+            return CallbackError(context, "GitHub authorization could not be validated.", 400);
         }
 
         var challenge = await challenges.ConsumeAsync(state, verifier, "login", cancellationToken) ??
-            await challenges.ConsumeAsync(state, verifier, "bind", cancellationToken);
+            await challenges.ConsumeAsync(state, verifier, "bind", cancellationToken) ??
+            await challenges.ConsumeAsync(state, verifier, "claim", cancellationToken);
         if (challenge is null)
         {
-            return Results.Problem("GitHub authorization could not be validated.", statusCode: 400);
+            return CallbackError(context, "GitHub authorization could not be validated.", 400);
         }
 
         context.Response.Cookies.Delete(StateCookie, Cookie(SameSiteMode.Lax));
+        if (challenge.Purpose == "claim")
+            return await GitHubClaimRoutes.DiscoverAsync(challenge, code, verifier, github, claimGateway, sessions, installations, cache, cancellationToken);
         var token = await github.ExchangeAsync(code, verifier, cancellationToken);
         if (string.IsNullOrEmpty(token))
         {
-            return Results.Problem("GitHub authorization could not be completed.", statusCode: 400);
+            return CallbackError(context, "GitHub authorization could not be completed.", 400);
         }
 
         var identity = await github.IdentityAsync(token, cancellationToken);
@@ -79,10 +82,10 @@ internal static class GitHubAuthRoutes
                 !await sessions.IsActiveAsync(user, session, cancellationToken) ||
                 !await installations.BindInstallationAsync(user, workspace, installation, identity, token, cancellationToken))
             {
-                return Results.Problem("GitHub installation authority could not be verified.", statusCode: 403);
+                return CallbackError(context, "GitHub installation authority could not be verified.", 403);
             }
 
-            return Results.LocalRedirect($"/app/repositories?workspaceId={workspace}");
+            return Results.LocalRedirect($"/app/repositories?workspaceId={workspace}&github=connected");
         }
 
         if (context.Request.Cookies.TryGetValue(RefreshCookie, out var oldRefresh) && oldRefresh.Length == 43)
@@ -150,6 +153,24 @@ internal static class GitHubAuthRoutes
 
         var profile = await sessions.FindUserAsync(user, cancellationToken);
         return profile is null ? Results.Unauthorized() : Results.Ok(profile);
+    }
+
+    internal static async ValueTask<object?> HandleProviderError(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
+    {
+        try { return await next(invocation); }
+        catch (Exception error) when (error is GitHubUnavailableException or GitHubAuthorizationException or HttpRequestException ||
+            (error is OperationCanceledException && !invocation.HttpContext.RequestAborted.IsCancellationRequested))
+        {
+            return CallbackError(invocation.HttpContext, "GitHub could not complete the authorization request.",
+                error is GitHubAuthorizationException ? 403 : 503);
+        }
+    }
+
+    internal static IResult CallbackError(HttpContext context, string detail, int status)
+    {
+        return context.Request.GetTypedHeaders().Accept?.Any(item => item.MediaType.Value == "text/html") == true
+            ? Results.LocalRedirect("/auth/error")
+            : Results.Problem(detail, statusCode: status);
     }
 
     internal static void WriteChallenge(HttpContext context, string verifier, TimeSpan lifetime)

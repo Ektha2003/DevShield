@@ -51,11 +51,11 @@ it('uses one refresh for concurrent expired requests', async () => {
       rotations++
       return new Response(null, {status: 204})
     }
-    return new Response('{}', {status: ++calls <= 3 ? 401 : 200})
+    return new Response('{}', {status: ++calls <= 5 ? 401 : 200})
   }))
-  await Promise.all([api.me(), api.summary('w'), api.trends('w')])
+  await Promise.all([api.me(), api.summary('w'), api.trends('w'), api.me(), api.summary('w')])
   expect(rotations).toBe(1)
-  expect(calls).toBe(6)
+  expect(calls).toBe(10)
 })
 
 it('follows repository cursors and numeric pull request boundaries', async () => {

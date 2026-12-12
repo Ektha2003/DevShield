@@ -95,9 +95,12 @@ public sealed class UnifiedPipelineTests
         var retry = (await two.Queue.RequestAsync(fixture.Owner, fixture.Workspace, fixture.Pull, default, current.Id))!;
         Assert.NotEqual(current.Id, retry.Id);
         Assert.Equal(AnalysisStatus.Queued, retry.Status);
-        var first = await two.Queries.ListAsync(fixture.Owner, fixture.Workspace, null, null, 1, default);
+        var visible = await two.Queries.ListAsync(fixture.Owner, fixture.Workspace, null, null, 10, default);
+        Assert.DoesNotContain(visible.Items, item => item.Id == old.Id);
+        Assert.All(visible.Items, item => Assert.False(string.IsNullOrWhiteSpace(item.RepositoryFullName)));
+        var first = await two.Queries.ListAsync(fixture.Owner, fixture.Workspace, null, null, 1, default, includeSuperseded: true);
         Assert.Equal(retry.Id, Assert.Single(first.Items).Id);
-        var rest = await two.Queries.ListAsync(fixture.Owner, fixture.Workspace, null, first.NextCursor, 2, default);
+        var rest = await two.Queries.ListAsync(fixture.Owner, fixture.Workspace, null, first.NextCursor, 2, default, includeSuperseded: true);
         Assert.Equal([current.Id, old.Id], rest.Items.Select(item => item.Id));
         Assert.Null(rest.NextCursor);
     }
@@ -319,7 +322,7 @@ public sealed class UnifiedPipelineTests
                     new(ArtifactState.Present, """{"openapi":"3.0.3","paths":{}}"""))));
 
         public Task<IReadOnlyList<GitHubPullInfo>> OpenPullsAsync(long installation, long repository,
-            string fullName, CancellationToken token) => throw new NotSupportedException();
+            CancellationToken token) => throw new NotSupportedException();
         public Task<GitHubPullInfo> PullAsync(long installationId, string fullName, int number, CancellationToken token) =>
             Task.FromResult(new GitHubPullInfo(number, "Fixture", "open", 501, Base, CurrentHead, "main"));
         public Task<PinnedRepository> PinRevisionAsync(long installation, long repository, string commit, CancellationToken token) =>

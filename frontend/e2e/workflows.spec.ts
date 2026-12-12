@@ -78,15 +78,15 @@ test('failed verification stays visible and retry opens its new report',async({p
   await expect(page.getByLabel('Workspace',{exact:true})).toHaveValue('second')
   await expect(page.getByText('Findings could not be loaded.')).toBeVisible()
   await expect(page.getByText('No findings returned')).toHaveCount(0)
-  await page.getByRole('button',{name:'Retry'}).click()
+  await page.getByRole('button',{name:'Retry',exact:true}).click()
   await expect(page).toHaveURL(/\/app\/analyses\/new$/)
   await expect(page.getByRole('button',{name:'Cancel'})).toBeVisible()
-  await expect(page.getByRole('button',{name:'Retry'})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Retry',exact:true})).toHaveCount(0)
 })
 
 test('empty workspace gives intent and rule authors a way to connect a repository',async({page})=>{
   await workspace(page,route=>route.fulfill({json:empty}))
-  for(const path of ['intents','rules']){
+  for(const path of ['intents','rules','pull-requests']){
     await page.goto('/app/'+path)
     await expect(page.getByRole('link',{name:'Connect a repository'})).toBeVisible()
     await expect(page.getByRole('status')).toHaveCount(0)
@@ -126,4 +126,63 @@ test('scan history and inventory load independently and use a pinned scan for pa
   await page.getByRole('button',{name:'Load more files'}).click()
   await expect(page.getByText('B.cs')).toBeVisible()
   await expect(page.getByRole('button',{name:'Disconnect'})).toHaveCount(0)
+})
+
+test('owner links an existing installation, connects a repository and reviews its imported PR',async({page})=>{
+  let signedIn=false
+  let linked=false
+  let connected=false
+  let findingReads=0
+  let releaseFindings!:()=>void
+  const firstResponse=new Promise<void>(resolve=>{releaseFindings=resolve})
+  await page.route('**/hubs/**',route=>route.abort())
+  await page.route('**/api/v1/**',async route=>{
+    const request=route.request()
+    const path=new URL(request.url()).pathname
+    if(path.endsWith('/auth/github')){
+      signedIn=true
+      return route.fulfill({status:302,headers:{Location:'/app/repositories'}})
+    }
+    if(path.endsWith('/auth/me'))return route.fulfill(signedIn ?
+      {json:{id:'u',login:'dev',workspaces:[{id:w,name:'Personal',role:'Owner'}]}} : {status:401})
+    if(path.endsWith('/auth/refresh'))return route.fulfill({status:401})
+    if(path.endsWith('/claims/start'))return route.fulfill({json:{url:'/app/repositories?github=claim'}})
+    if(path.endsWith('/claims'))return route.fulfill({json:[{id:202,login:'qa'}]})
+    if(path.endsWith('/claims/202')){linked=true;return route.fulfill({status:204})}
+    if(path.endsWith('/installations'))return route.fulfill({json:linked?[{id:'local',accountLogin:'qa',suspended:false}]:[]})
+    if(path.endsWith('/installations/local/repositories'))return route.fulfill({json:[{id:301,fullName:repository.fullName}]})
+    if(path.endsWith('/repositories') && request.method()==='POST'){
+      connected=true
+      return route.fulfill({json:repository})
+    }
+    if(path.endsWith('/repositories'))return route.fulfill({json:{items:connected?[repository]:[],nextCursor:null}})
+    if(path.endsWith('/pull-requests'))return route.fulfill({json:connected?[{id:pull,number:12,title:'Fix tax',headSha:'a123',targetBranch:'develop'}]:[]})
+    if(path.endsWith('/analyse'))return route.fulfill({status:202,json:{id:'run'}})
+    if(path.endsWith('/analyses/run'))return route.fulfill({json:{id:'run',baseSha:'b123',headSha:'a123',status:'Partial',summary:{
+      intentStatus:'Blocked',coverage:['Pending tests'],risk:{level:'High',confirmed:1,potential:0,incomplete:1,requiredVerificationComplete:false}
+    }}})
+    if(path.endsWith('/findings')){
+      if(++findingReads===1){await firstResponse;return route.fulfill({status:403,json:{title:'Forbidden'}})}
+      return route.fulfill({json:empty})
+    }
+    return route.fulfill({json:path.endsWith('/regression-results')?{required:[],verified:[]}:{changes:[]}})
+  })
+  await page.goto('/')
+  await page.getByRole('link',{name:'Sign in with GitHub',exact:true}).first().click()
+  await page.getByRole('button',{name:'Link an existing installation'}).click()
+  await page.getByRole('button',{name:'Link qa',exact:true}).click()
+  await expect(page.getByRole('status').filter({hasText:'GitHub installation linked'})).toBeVisible()
+  await page.getByRole('button',{name:'Connect',exact:true}).click()
+  await expect(page.getByRole('link').filter({hasText:repository.fullName})).toBeVisible()
+  await page.getByRole('link',{name:'Pull requests',exact:true}).click()
+  await page.getByRole('button',{name:'Analyze',exact:true}).click()
+  await expect(page.getByText('High risk',{exact:true})).toHaveClass(/badge high/)
+  await expect(page.getByText('Blocked by confirmed violations')).toBeVisible()
+  await expect(page.getByText('Loading findings')).toBeVisible()
+  releaseFindings()
+  await expect(page.getByText('Findings could not be loaded.')).toBeVisible()
+  await page.getByRole('button',{name:'Retry loading'}).click()
+  await expect(page.getByText('No findings returned')).toBeVisible()
+  await page.goto('/app/unknown-page')
+  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible()
 })
