@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DevShield.Api;
 using DevShield.Application;
 using DevShield.Application.IntentLock;
 using DevShield.Application.Pipeline;
@@ -46,9 +47,15 @@ public sealed class GitHubFlowTests
         using var invalid = await client.GetAsync($"{Prefix}/auth/github/callback?code=test&state=invalid");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal(0, gateway.Exchanges);
+        using var browser = new HttpRequestMessage(HttpMethod.Get, $"{Prefix}/auth/github/callback?state=invalid");
+        browser.Headers.Accept.ParseAdd("text/html");
+        using var failure = await client.SendAsync(browser);
+        Assert.Equal(HttpStatusCode.Redirect, failure.StatusCode);
+        Assert.Equal("/auth/error", failure.Headers.Location!.OriginalString);
 
         using var success = await client.GetAsync($"{Prefix}/auth/github/callback?code=test&state={login}");
         Assert.Equal(HttpStatusCode.Redirect, success.StatusCode);
+        Assert.Equal("/app", success.Headers.Location!.OriginalString);
         var firstRefresh = Cookie(success, "__Host-devshield-refresh");
         Assert.Contains("httponly", firstRefresh, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("secure", firstRefresh, StringComparison.OrdinalIgnoreCase);
@@ -112,6 +119,7 @@ public sealed class GitHubFlowTests
         gateway.AllowedInstallation = true;
         using var bound = await BindAsync(client, workspace);
         Assert.Equal(HttpStatusCode.Redirect, bound.StatusCode);
+        Assert.Equal($"/app/repositories?workspaceId={workspace}&github=connected", bound.Headers.Location!.OriginalString);
         var installations = (await client.GetFromJsonAsync<InstallationSummary[]>(
             $"{Prefix}/github/installations?workspaceId={workspace}"))!;
         var own = Assert.Single(installations);
@@ -126,6 +134,22 @@ public sealed class GitHubFlowTests
         Assert.Equal(HttpStatusCode.NotFound,
             (await client.GetAsync($"{Prefix}/repositories/{repo.Id}/dependencies?workspaceId={Guid.NewGuid()}")).StatusCode);
 
+        await using (var jobScope = factory.Services.CreateAsyncScope())
+            await jobScope.ServiceProvider.GetRequiredService<GitHubDeliveryJob>().DrainAsync(default);
+        var initialPulls = await client.GetFromJsonAsync<IntentPullView[]>(
+            $"{Prefix}/repositories/{repo.Id}/pull-requests?workspaceId={workspace}");
+        Assert.Equal(1, Assert.Single(initialPulls!).Number);
+        var pullsUrl = $"{Prefix}/repositories/{repo.Id}/pull-requests";
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.PostAsync($"{pullsUrl}/sync?workspaceId={Guid.NewGuid()}", null)).StatusCode);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var sync = await client.PostAsync($"{pullsUrl}/sync?workspaceId={workspace}", null);
+            Assert.Equal(HttpStatusCode.NoContent, sync.StatusCode);
+            var imported = await client.GetFromJsonAsync<IntentPullView[]>($"{pullsUrl}?workspaceId={workspace}");
+            Assert.Equal(1, Assert.Single(imported!).Number);
+        }
+
         const string pr = """{"action":"opened","number":1,"installation":{"id":201},"repository":{"id":301}}""";
         var delivery = Guid.NewGuid();
         using var invalid = await SendWebhookAsync(client, "pull_request", delivery, pr, valid: false);
@@ -138,7 +162,7 @@ public sealed class GitHubFlowTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var row = Assert.Single(await db.WebhookDeliveries.ToListAsync());
+            var row = Assert.Single(await db.WebhookDeliveries.Where(item => item.EventType == "pull_request").ToListAsync());
             var processor = scope.ServiceProvider.GetRequiredService<GitHubWebhookProcessor>();
             await processor.ProcessAsync(row.Id, default);
         }
@@ -208,6 +232,69 @@ public sealed class GitHubFlowTests
             (await client.GetAsync($"{Prefix}/github/installations/{own.Id}/repositories?workspaceId={workspace}")).StatusCode);
     }
 
+    [PostgreSqlFact]
+    public async Task ClaimRequiresFreshSessionAuthorityAndReconnectsAfterReinstall()
+    {
+        var connection = await CreateDatabaseAsync();
+        var github = new FakeGitHub();
+        await using var factory = CreateFactory(connection, github);
+        using var client = Client(factory);
+        await SignInAsync(client);
+        var workspace = (await client.GetFromJsonAsync<SignedInUser>($"{Prefix}/auth/me", ResponseJson))!.Workspaces.Single().Id;
+        var startUrl = $"{Prefix}/github/claims/start?workspaceId={workspace}";
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(startUrl, null)).StatusCode);
+        AddCsrf(client);
+        using var bound = await BindAsync(client, workspace);
+        var listUrl = $"{Prefix}/github/installations?workspaceId={workspace}";
+        var first = Assert.Single((await client.GetFromJsonAsync<InstallationSummary[]>(listUrl))!);
+        async Task<HttpResponseMessage> Connect(Guid installation, long repo = 301) =>
+            await client.PostAsJsonAsync($"{Prefix}/repositories", new ConnectRepositoryRequest(workspace, installation, repo));
+        using var connected = await Connect(first.Id);
+        var repository = await connected.Content.ReadFromJsonAsync<RepositorySummary>(ResponseJson);
+        Assert.NotNull(repository);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Connect(first.Id, 999)).StatusCode);
+        using var start = await client.PostAsync(startUrl, null);
+        var url = (await start.Content.ReadFromJsonAsync<InstallLink>())!.Url;
+        var state = QueryHelpers.ParseQuery(new Uri(url).Query)["state"];
+        using var callback = await client.GetAsync($"{Prefix}/auth/github/callback?state={state}&code=test");
+        Assert.Equal($"/app/repositories?workspaceId={workspace}&github=claim", callback.Headers.Location!.OriginalString);
+        var claims = $"{Prefix}/github/claims";
+        Assert.Equal(202, Assert.Single((await client.GetFromJsonAsync<ClaimableInstallation[]>($"{claims}?workspaceId={workspace}"))!).Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"{claims}/203?workspaceId={workspace}", null)).StatusCode);
+        github.AllowedInstallation = false;
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"{claims}/202?workspaceId={workspace}", null)).StatusCode);
+        github.AllowedInstallation = true;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"{claims}/202?workspaceId={workspace}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await client.GetAsync($"{claims}?workspaceId={workspace}")).StatusCode);
+        var replacement = (await client.GetFromJsonAsync<InstallationSummary[]>(listUrl))!.Single(i => i.GitHubId == 202);
+        Assert.Equal(HttpStatusCode.Conflict, (await Connect(replacement.Id)).StatusCode);
+        github.Uninstalled = 201;
+        using var removed = await SendWebhookAsync(client, "installation", Guid.NewGuid(),
+            """{"action":"deleted","installation":{"id":201}}""");
+        removed.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await Connect(first.Id)).StatusCode);
+        using var reconnected = await Connect(replacement.Id);
+        reconnected.EnsureSuccessStatusCode();
+        Assert.Equal(repository.Id, (await reconnected.Content.ReadFromJsonAsync<RepositorySummary>(ResponseJson))!.Id);
+        await using (var jobScope = factory.Services.CreateAsyncScope())
+            await jobScope.ServiceProvider.GetRequiredService<GitHubDeliveryJob>().DrainAsync(default);
+        Assert.Single((await client.GetFromJsonAsync<IntentPullView[]>($"{Prefix}/repositories/{repository.Id}/pull-requests?workspaceId={workspace}"))!);
+
+        await using var db = PostgreSqlFoundationTests.CreateContext(connection);
+        var member = await db.WorkspaceMembers.SingleAsync(item => item.WorkspaceId == workspace);
+        member.Role = WorkspaceRole.Reviewer;
+        await db.SaveChangesAsync();
+        var syncUrl = $"{Prefix}/repositories/{repository.Id}/pull-requests/sync?workspaceId={workspace}";
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(syncUrl, null)).StatusCode);
+        db.RepositoryGrants.Add(new RepositoryGrant { WorkspaceId = workspace, RepositoryId = repository.Id, UserId = member.UserId });
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(syncUrl, null)).StatusCode);
+        member.Role = WorkspaceRole.Developer;
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(syncUrl, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Connect(replacement.Id)).StatusCode);
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(string connection, FakeGitHub github) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
@@ -215,6 +302,7 @@ public sealed class GitHubFlowTests
             {
                 ["GitHub:PublicOrigin"] = Origin, ["GitHub:WebhookSecret"] = WebhookSecret,
                 ["Auth:SigningKey"] = SigningKey,
+                ["Hangfire:Enabled"] = "false",
                 ["Database:ApplyMigrationsOnStartup"] = "false"
             }));
             host.ConfigureServices(services =>
@@ -223,6 +311,7 @@ public sealed class GitHubFlowTests
                 services.AddScoped(_ => PostgreSqlFoundationTests.CreateContext(connection));
                 services.RemoveAll<IGitHubGateway>();
                 services.AddSingleton<IGitHubGateway>(github);
+                services.AddSingleton<IGitHubClaimGateway>(github);
             });
         });
 
@@ -291,9 +380,10 @@ public sealed class GitHubFlowTests
 
     private sealed record InstallLink(string Url);
 
-    private sealed class FakeGitHub : IGitHubGateway
+    private sealed class FakeGitHub : IGitHubGateway, IGitHubClaimGateway
     {
         private string? verifier;
+        public long? Uninstalled { get; set; }
         public int Exchanges { get; private set; }
         public bool AllowedInstallation { get; set; } = true;
         public string AuthorizationUrl(string state, string verifier)
@@ -301,6 +391,12 @@ public sealed class GitHubFlowTests
             this.verifier = verifier;
             return $"https://github.com/login/oauth/authorize?state={state}";
         }
+
+        public string ClaimAuthorizationUrl(string state, string verifier) => AuthorizationUrl(state, verifier);
+        public Task<string?> ExchangeClaimAsync(string code, string verifier, CancellationToken token) =>
+            ExchangeAsync(code, verifier, token);
+        public Task<IReadOnlyList<ClaimableInstallation>> AccessibleInstallationsAsync(string userToken, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<ClaimableInstallation>>([new(202, "developer")]);
 
         public string InstallationUrl(string state) => $"https://github.com/apps/devshield-fixture/installations/new?state={state}";
 
@@ -315,7 +411,7 @@ public sealed class GitHubFlowTests
             Task.FromResult(new GitHubIdentity(101, "developer", "Developer"));
 
         public Task<GitHubInstallationInfo?> InstallationAsync(long id, CancellationToken cancellationToken) =>
-            Task.FromResult<GitHubInstallationInfo?>(id == 201 ? new(id, 1, 101, "developer", "User", null) : null);
+            Task.FromResult<GitHubInstallationInfo?>(id != Uninstalled && (id is 201 or 202) ? new(id, 1, 101, "developer", "User", null) : null);
 
         public Task<bool> CanAdministerAsync(string token, GitHubIdentity user, GitHubInstallationInfo installation,
             CancellationToken cancellationToken) => Task.FromResult(AllowedInstallation && installation.AccountId == user.Id);
@@ -323,6 +419,13 @@ public sealed class GitHubFlowTests
         public Task<IReadOnlyList<GitHubRepositoryInfo>> RepositoriesAsync(long installationId,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<GitHubRepositoryInfo>>([new(301, "developer/example", "main", true)]);
+
+        public async Task<IReadOnlyList<GitHubPullInfo>> OpenPullsAsync(long installation, long repository,
+            CancellationToken token)
+        {
+            var pull = await PullAsync(installation, "developer/example", 1, token);
+            return [pull, pull with { Number = 2, Draft = true }, pull with { Number = 3, HeadRepositoryId = 999 }];
+        }
 
         public Task<GitHubPullInfo> PullAsync(long installationId, string fullName, int number,
             CancellationToken cancellationToken) =>

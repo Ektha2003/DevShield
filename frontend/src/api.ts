@@ -8,7 +8,7 @@ export type ConnectRepositoryRequest = { workspaceId: string; installationId: st
 export type Summary = { total: number; queued: number; running: number; partial: number; failed: number; cancelled: number; low: number; medium: number; high: number; critical: number }
 export type Day = { day: string; total: number; high: number; critical: number; incomplete: number }
 export type Pull = { id: string; number: number; title: string; targetBranch: string | null; headSha: string }
-export type Analysis = { id: string; repositoryId: string; pullRequestId: string; baseSha: string; headSha: string; mergeBaseSha: string | null; status: string; progress: number; riskLevel: string | null; summary: { risk: { level: string; confirmed: number; potential: number; informational: number; incomplete: number; requiredVerificationComplete: boolean; requiredVerificationPassed: boolean; reasons: { category: string; count: number; level: string; explanation: string }[] }; intentStatus: string; impactStatus: string; coverage: string[] } | null; checkState: string | null; createdAtUtc: string; finishedAtUtc: string | null; supersededAtUtc: string | null; intentVersionId: string | null; policyVersion: number }
+export type Analysis = { repositoryFullName?: string | null; pullRequestNumber?: number | null; pullRequestTitle?: string | null; id: string; repositoryId: string; pullRequestId: string; baseSha: string; headSha: string; mergeBaseSha: string | null; status: string; progress: number; riskLevel: string | null; summary: { risk: { level: string; confirmed: number; potential: number; informational: number; incomplete: number; requiredVerificationComplete: boolean; requiredVerificationPassed: boolean; reasons: { category: string; count: number; level: string; explanation: string }[] }; intentStatus: string; impactStatus: string; coverage: string[] } | null; checkState: string | null; createdAtUtc: string; finishedAtUtc: string | null; supersededAtUtc: string | null; intentVersionId: string | null; policyVersion: number }
 export type Finding = { id: string; analysisId: string; engine: string; rule: string; category: string; severity: string; confidence: string; path: string | null; line: number | null; summary: string; evidence: string | null; remediation: string | null; detectionStatus: string | null; baseSha: string | null; headSha: string | null; overrideId: string | null }
 export type TestSelector = { workflowId: number; workflowPath: string; recipeSha256: string; job: string; artifactName?: string | null }
 export type IntentRuleSpec = { type: string; path?: string | null; selector?: string | null; method?: string | null; test?: TestSelector | null; assertion?: string | null; expected?: unknown; severity?: string; description?: string | null }
@@ -32,21 +32,40 @@ export type Impact = { run: RippleRun; changes: SourceChange[]; coverage: string
 export type RippleGraph = { nodes: { id: string; repositoryId: string; commit: string; side: string; kind: string; label: string; path: string | null; project: string | null }[]; edges: { sourceId: string; targetId: string; kind: string; confidence: string; explanation: string }[]; paths: Impact['paths']; truncated: boolean }
 export class ApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status } }
 
+// Several dashboard requests can expire together. Rotate the cookie only once,
+// including when an older request's 401 arrives after rotation has completed.
+let sessionVersion = 0
+let refreshing: Promise<void> | undefined
+function refreshSession() {
+  refreshing ??= raw<void>('/api/v1/auth/refresh', { method: 'POST' }, false)
+    .then(() => { sessionVersion++ })
+    .finally(() => { refreshing = undefined })
+  return refreshing
+}
+
+export function actionError(error: unknown, fallback: string) {
+  if (!(error instanceof ApiError)) return fallback
+  if (error.status === 429) return 'Too many requests. Wait a minute and try again.'
+  if (error.status === 401) return 'Your session expired. Sign in again.'
+  if ([0, 400, 403, 404, 409, 410, 503].includes(error.status) && error.message !== 'Request failed') return error.message
+  return fallback
+}
+
 async function raw<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase()
   const headers = new Headers(init.headers)
   if (init.body) headers.set('Content-Type', 'application/json')
   if (method !== 'GET') headers.set('X-DevShield-CSRF', '1')
+  const version = sessionVersion
   let response: Response
   try {
-    response = await fetch(path, { ...init, headers, credentials: 'include' })
+    response = await fetch(path, { ...init, signal: init.signal ?? AbortSignal.timeout(60000), headers, credentials: 'include' })
   } catch {
     throw new ApiError(0, 'DevShield API is unreachable. Check your connection and retry.')
   }
   if (response.status === 401 && retry && !path.endsWith('/auth/refresh')) {
-    let refreshed: Response | undefined
-    try { refreshed = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'X-DevShield-CSRF': '1' } }) } catch {}
-    if (refreshed?.ok) return raw<T>(path, init, false)
+    if (sessionVersion === version) await refreshSession()
+    return raw<T>(path, init, false)
   }
   if (!response.ok) {
     let detail = 'Request failed'
@@ -60,30 +79,63 @@ const get = <T,>(path: string) => raw<T>(path)
 const post = <T,>(path: string, body?: unknown) => raw<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 const del = <T,>(path: string) => raw<T>(path, { method: 'DELETE' })
 const q = (value: string) => encodeURIComponent(value)
+const next = (cursor?: string | null) => cursor ? '&cursor=' + q(cursor) : ''
+
+async function repositories(w: string) {
+  const path = '/api/v1/repositories?workspaceId=' + q(w) + '&pageSize=100'
+  const items: Repository[] = []
+  const seen = new Set<string>()
+  let cursor: string | null = null
+  do {
+    const page: Page<Repository> = await get(path + next(cursor))
+    items.push(...page.items)
+    cursor = page.nextCursor
+    if (cursor && seen.has(cursor)) throw new ApiError(502, 'Repository pagination did not advance.')
+    if (cursor) seen.add(cursor)
+  } while (cursor)
+  return { items, nextCursor: null }
+}
+
+async function pulls(w: string, id: string) {
+  const path = '/api/v1/repositories/' + q(id) + '/pull-requests?workspaceId=' + q(w) + '&pageSize=100'
+  const items: Pull[] = []
+  for (;;) {
+    const before = items.at(-1)?.number
+    const batch = await get<Pull[]>(path + (before ? '&before=' + before : ''))
+    items.push(...batch)
+    if (batch.length < 100) return items
+    const last = batch.at(-1)?.number
+    if (!last || (before !== undefined && last >= before)) throw new ApiError(502, 'Pull request pagination did not advance.')
+  }
+}
 export const api = {
   me: () => get<User>('/api/v1/auth/me'),
   logout: () => post<void>('/api/v1/auth/logout'),
-  repositories: (w: string) => get<Page<Repository>>('/api/v1/repositories?workspaceId=' + q(w)),
+  repositories,
   repository: (w: string, id: string) => get<Repository>('/api/v1/repositories/' + q(id) + '?workspaceId=' + q(w)),
   // This GET creates an installation challenge and requires the same marker as writes.
   installUrl: (w: string) => raw<{ url: string }>('/api/v1/github/install-url?workspaceId=' + q(w), {
     headers: { 'X-DevShield-CSRF': '1' },
   }),
+  startClaim: (w: string) => post<{url:string}>('/api/v1/github/claims/start?workspaceId='+q(w)),
+  claimChoices: (w: string) => get<{id:number;login:string}[]>('/api/v1/github/claims?workspaceId='+q(w)),
+  claim: (w: string, installation: number) => post<void>('/api/v1/github/claims/'+installation+'?workspaceId='+q(w)),
   installations: (w: string) => get<Installation[]>('/api/v1/github/installations?workspaceId=' + q(w)),
   installationRepositories: (w: string, id: string) => get<InstallationRepository[]>('/api/v1/github/installations/' + q(id) + '/repositories?workspaceId=' + q(w)),
   connectRepository: (workspaceId: string, installationId: string, gitHubRepositoryId: number) => post<Repository>('/api/v1/repositories', { workspaceId, installationId, gitHubRepositoryId } satisfies ConnectRepositoryRequest),
   scans: (w: string, id: string) => get<Page<Scan>>('/api/v1/repositories/' + q(id) + '/scans?workspaceId=' + q(w)),
   scan: (w: string, id: string) => post<Scan>('/api/v1/repositories/' + q(id) + '/scan?workspaceId=' + q(w)),
-  files: (w: string, id: string) => get<ScanInventory<{id:string;path:string;kind:string;byteCount:number;blobSha:string}>>('/api/v1/repositories/' + q(id) + '/files?workspaceId=' + q(w)),
-  endpoints: (w: string, id: string) => get<ScanInventory<{id:string;path:string;route:string;method:string;evidenceKind:string}>>('/api/v1/repositories/' + q(id) + '/endpoints?workspaceId=' + q(w)),
-  pulls: (w: string, id: string) => get<Pull[]>('/api/v1/repositories/' + q(id) + '/pull-requests?workspaceId=' + q(w)),
+  files: (w: string, id: string, cursor?: string | null, scanId?: string | null) => get<ScanInventory<{id:string;path:string;kind:string;byteCount:number;blobSha:string}>>('/api/v1/repositories/' + q(id) + '/files?workspaceId=' + q(w) + next(cursor) + (scanId ? '&scanId=' + q(scanId) : '')),
+  endpoints: (w: string, id: string, cursor?: string | null, scanId?: string | null) => get<ScanInventory<{id:string;path:string;route:string;method:string;evidenceKind:string}>>('/api/v1/repositories/' + q(id) + '/endpoints?workspaceId=' + q(w) + next(cursor) + (scanId ? '&scanId=' + q(scanId) : '')),
+  syncPulls: (w: string, id: string) => post<void>('/api/v1/repositories/' + q(id) + '/pull-requests/sync?workspaceId=' + q(w)),
+  pulls,
   pullDetail: (w: string, id: string) => get<Pull & {baseSha:string;closedAtUtc:string|null;activeAnalysisId:string|null}>('/api/v1/pull-requests/' + q(id) + '?workspaceId=' + q(w)),
   analyze: (w: string, id: string) => post<Analysis>('/api/v1/pull-requests/' + q(id) + '/analyse?workspaceId=' + q(w)),
   summary: (w: string) => get<Summary>('/api/v1/dashboard/summary?workspaceId=' + q(w)),
   trends: (w: string) => get<Day[]>('/api/v1/dashboard/trends?workspaceId=' + q(w) + '&days=30'),
-  analyses: (w: string, pageSize = 50) => get<Page<Analysis>>('/api/v1/analyses?workspaceId=' + q(w) + '&pageSize=' + pageSize),
+  analyses: (w: string, pageSize = 50, cursor?: string | null, includeSuperseded = false) => get<Page<Analysis>>('/api/v1/analyses?workspaceId=' + q(w) + '&pageSize=' + pageSize + next(cursor) + (includeSuperseded ? '&includeSuperseded=true' : '')),
   analysis: (w: string, id: string) => get<Analysis>('/api/v1/analyses/' + q(id) + '?workspaceId=' + q(w)),
-  findings: (w: string, id: string) => get<Page<Finding>>('/api/v1/analyses/' + q(id) + '/findings?workspaceId=' + q(w)),
+  findings: (w: string, id: string, cursor?: string | null) => get<Page<Finding>>('/api/v1/analyses/' + q(id) + '/findings?workspaceId=' + q(w) + next(cursor)),
   regression: (w: string, id: string) => get<RegressionReport>('/api/v1/analyses/' + q(id) + '/regression-results?workspaceId=' + q(w)),
   impact: (w: string, id: string) => get<Impact>('/api/v1/analyses/' + q(id) + '/impact?workspaceId=' + q(w)),
   graph: (w: string, id: string) => get<{run:RippleRun;graph:RippleGraph}>('/api/v1/analyses/' + q(id) + '/dependency-graph?workspaceId=' + q(w)),

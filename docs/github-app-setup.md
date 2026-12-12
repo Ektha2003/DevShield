@@ -22,6 +22,9 @@ Use environment variables or map double underscores to colons for .NET developme
 | Environment variable | Value |
 | --- | --- |
 | `GitHub__PublicOrigin` | Exact HTTPS origin, without an application path |
+| `GitHub__AppClientId` | Client ID from the GitHub App's General settings for discovering existing installations |
+| `GitHub__AppClientSecret` | Client secret generated for that same GitHub App, stored server-side |
+| `PublicAppUrl` | Optional HTTPS frontend origin for Check details links. Defaults to `GitHub__PublicOrigin`. |
 | `GitHub__AppId` | Numeric GitHub App ID |
 | `GitHub__AppSlug` | URL slug after `github.com/apps/` |
 | `GitHub__ClientId`, `GitHub__ClientSecret` | GitHub App OAuth client credentials |
@@ -73,3 +76,10 @@ Access cookies last five minutes. The refresh cookie is HttpOnly, Secure and Sam
 6. Save actual delivery IDs, HTTP statuses and redacted logs in the competition evidence. Keep OAuth codes, GitHub tokens, app keys and session cookies out of evidence.
 
 The recurrent Hangfire inbox job runs once per minute and retries provider failures with backoff. Intake applies cheap revocations immediately when the installation lock is available, otherwise the worker reconciles them. PR jobs create durable queued inputs for the [unified pipeline](pull-request-pipeline.md). Live GitHub testing requires a registered App, credentials and an HTTPS endpoint reachable by GitHub.
+
+## Link an existing installation
+
+1. In **GitHub Apps → DevShield → General**, register the same HTTPS callback used for sign-in under **Identifying and authorizing users**. For local Vite development this is `https://localhost:5173/api/v1/auth/github/callback`. Keep the post-installation Setup URL at `https://localhost:5173/api/v1/github/setup`.
+2. Set `GitHub__AppClientId` and `GitHub__AppClientSecret` on the backend, then restart it. When using .NET User Secrets the keys are `GitHub:AppClientId` and `GitHub:AppClientSecret`. These values belong to the GitHub App even when a separate OAuth App handles sign-in.
+3. In DevShield, open **Repositories → Link an existing installation** and authorize with the GitHub account used for sign-in. Choose the account whose installation you administer. DevShield holds the short-lived selection in server memory for five minutes and verifies ownership and administrative authority again at binding. GitHub documents the token and installation permissions in its [installation API reference](https://docs.github.com/en/rest/apps/installations#list-app-installations-accessible-to-the-user-access-token).
+4. Connect a repository. A successful new connection or reconnection queues an open-PR import in the existing delivery inbox. Enable the Hangfire worker to process it automatically. Owners and reviewers with repository access can also use **Pull requests → Sync from GitHub**. Drafts and fork PRs are excluded.

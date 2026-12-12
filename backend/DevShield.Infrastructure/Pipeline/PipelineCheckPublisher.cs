@@ -96,11 +96,11 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
         var annotations = conclusion is "failure" && !ambiguous
             ? await AnnotationsAsync(run, token) : [];
         var reportUrl = ambiguous ? origin.AbsoluteUri :
-            new Uri(origin, $"/api/v1/analyses/{run.Id}?workspaceId={run.WorkspaceId}").AbsoluteUri;
+            new Uri(origin, $"/app/analyses/{run.Id}?workspaceId={run.WorkspaceId}").AbsoluteUri;
         var summary = ambiguous ? "Multiple open pull requests share this commit. Required verification needs a separate head per pull request." :
             running ? "DevShield is evaluating the approved intent, change impact, and required regression evidence." :
             risk is null ? $"Analysis {run.Status}. Required verification is incomplete." :
-            $"Analysis {run.Status}. Risk {risk.Level}. Confirmed violations {risk.Confirmed}. Potential impacts {risk.Potential}. " +
+            $"Analysis {run.Status}. IntentLock {risk.Verdict(run.Status)}. Risk {risk.Level}. Confirmed violations {risk.Confirmed}. Potential impacts {risk.Potential}. " +
             $"Informational findings {risk.Informational}. Incomplete findings {risk.Incomplete}. " +
             $"Required verification {(risk.RequiredVerificationPassed ? "passed" : risk.RequiredVerificationComplete ? "failed" : "incomplete")}.";
         if (risk is not null && !ambiguous && !running)
@@ -175,7 +175,7 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
             ? time.GetUtcNow() + (delay ?? TimeSpan.FromMinutes(Math.Pow(2, run.CheckAttempts - 1))) : null;
     }
 
-    private Uri? ReportOrigin() => Uri.TryCreate(configuration["GitHub:PublicOrigin"], UriKind.Absolute, out var value) &&
+    private Uri? ReportOrigin() => Uri.TryCreate(configuration["PublicAppUrl"] is { Length: > 0 } configured ? configured : configuration["GitHub:PublicOrigin"], UriKind.Absolute, out var value) &&
         value.Scheme == Uri.UriSchemeHttps && value.PathAndQuery == "/" && value.UserInfo.Length == 0 && value.Fragment.Length == 0
             ? value : null;
 }

@@ -16,8 +16,12 @@
 | GitHub credentials and local HTTPS | Current user Secrets configured; trusted Windows certificate exported for Vite. PostgreSQL reachable and already current. Full backend suite with local PostgreSQL: 43 unit + 32 integration passed. Frontend: lint/typecheck, 11 unit, 4 browser tests and build passed. Real App JWT accepted; zero GitHub App installations. Live OAuth callback/repository flow awaits GitHub consent and App installation. See [build](../codex-evidence/03-build/github-credentials.md), [test](../codex-evidence/04-test/github-credentials.md), and [security review](../codex-evidence/05-review/github-credentials.md). |
 | Workspace route regression | Fixed the React/Zustand unstable snapshot in the authenticated shell. The workspace route now opens from the landing page; failed session checks remain on `/app` with a visible recovery screen. Frontend tests: 12 passed; production build passed. See [workspace route evidence](../codex-evidence/03-build/workspace-route.md). |
 | CI, VPS and recovery | Pending |
+| Workspace refresh | Centered the full-page loader. [Desktop and mobile verification](../codex-evidence/04-test/refresh-loader.md) |
+| Missing PR recovery | Owners can use Sync from GitHub on Pull requests. [Verification and limits](../codex-evidence/04-test/pr-sync.md) |
 | GitHub App install button | Added the required CSRF header. [Redirect test](../codex-evidence/04-test/install-button.md) passed with mocked endpoints. |
 | Workspace navigation and contrast | Restored sidebar layout and nested pages. [Browser checks](../codex-evidence/04-test/workspace-ui.md) passed with simulated API responses. |
+| Application bug review | [Workflow repairs and scope](application-qa.md), [local and automated verification](../codex-evidence/04-test/application-review.md). Live GitHub delivery and production routing remain unverified. |
+| Phase 1 demo blockers | Installation claiming, reinstall recovery, PR backfill and report fixes. [Hypotheses and verification](../codex-evidence/04-test/phase-1-demo-flows.md). |
 | Review and submission | Pending |
 
 The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.

@@ -40,11 +40,16 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         }
         else if (installation.SuspendedAtUtc is null && delivery.RepositoryId is Guid repoId)
         {
-            var repo = await database.Repositories.SingleAsync(item => item.Id == repoId &&
+            var repo = await database.Repositories.SingleOrDefaultAsync(item => item.Id == repoId &&
                 item.WorkspaceId == delivery.WorkspaceId && item.GitHubInstallationId == installation.Id, cancellationToken);
-            if (repo.Status == RepositoryStatus.Connected)
+            if (repo is { Status: RepositoryStatus.Connected })
             {
-                if (delivery.EventType == "pull_request" && notice.PullNumber is int number)
+                if (delivery.EventType == "repository_backfill" && notice.RequestedBy is Guid user &&
+                    await CanSyncAsync(user, repo.WorkspaceId, repo.Id, cancellationToken))
+                {
+                    await ImportOpenAsync(repo, installation.GitHubInstallationId, cancellationToken);
+                }
+                else if (delivery.EventType == "pull_request" && notice.PullNumber is int number)
                 {
                     await ProjectPullAsync(installation, repo, number, cancellationToken);
                 }
@@ -73,11 +78,56 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task<bool> SyncOpenAsync(Guid user, Guid workspace, Guid id,
+        CancellationToken token)
+    {
+        if (!await CanSyncAsync(user, workspace, id, token)) return false;
+        var query = from repo in database.Repositories
+                    join app in database.GitHubInstallations on repo.GitHubInstallationId equals app.Id
+                    where repo.Id == id && repo.WorkspaceId == workspace && app.WorkspaceId == workspace &&
+                        app.SuspendedAtUtc == null && repo.Status == RepositoryStatus.Connected
+                    select new { Repo = repo, Installation = app.GitHubInstallationId };
+        var candidate = await query.AsNoTracking().SingleOrDefaultAsync(token);
+        if (candidate is null) return false;
+        await using var transaction = await database.Database.BeginTransactionAsync(token);
+        await IntegrationLocks.LockAsync(database, InstallationService.Key(candidate.Installation), token);
+        var current = await query.SingleOrDefaultAsync(token);
+        if (current is null || current.Installation != candidate.Installation ||
+            !await CanSyncAsync(user, workspace, id, token)) return false;
+        await ImportOpenAsync(current.Repo, current.Installation, token);
+        await transaction.CommitAsync(token);
+        return true;
+    }
+
+    private Task<bool> CanSyncAsync(Guid user, Guid workspace, Guid repository, CancellationToken token) =>
+        (from repo in new RepositoryCatalog(database).VisibleRepositories(user, workspace)
+         from member in database.WorkspaceMembers
+         where repo.Id == repository && member.WorkspaceId == workspace && member.UserId == user &&
+             (member.Role == WorkspaceRole.Owner || member.Role == WorkspaceRole.Reviewer)
+         select repo.Id).AnyAsync(token);
+
+    private async Task ImportOpenAsync(Repository repo, long installation, CancellationToken token)
+    {
+        await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repo.Id), token);
+        var rows = await github.OpenPullsAsync(installation, repo.GitHubRepositoryId, token);
+        foreach (var row in rows)
+        {
+            await ApplyPullAsync(repo, row, token);
+            await database.SaveChangesAsync(token);
+        }
+    }
+
     private async Task ProjectPullAsync(GitHubInstallation installation, Repository repository, int number,
         CancellationToken cancellationToken)
     {
         await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repository.Id), cancellationToken);
         var remote = await github.PullAsync(installation.GitHubInstallationId, repository.FullName, number, cancellationToken);
+        await ApplyPullAsync(repository, remote, cancellationToken);
+    }
+
+    private async Task ApplyPullAsync(Repository repository, GitHubPullInfo remote, CancellationToken cancellationToken)
+    {
+        var number = remote.Number;
         var pull = await database.PullRequests.SingleOrDefaultAsync(item => item.WorkspaceId == repository.WorkspaceId &&
             item.RepositoryId == repository.Id && item.Number == number, cancellationToken);
         if (remote.HeadRepositoryId != repository.GitHubRepositoryId || remote.State != "open" || remote.Draft)

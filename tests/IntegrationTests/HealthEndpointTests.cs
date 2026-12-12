@@ -17,7 +17,7 @@ public sealed class HealthEndpointTests
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
             host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = "false" }));
+                new Dictionary<string, string?> { ["Hangfire:Enabled"] = "false", ["Database:ApplyMigrationsOnStartup"] = "false" }));
             host.ConfigureServices(services =>
                 services.PostConfigure<HealthCheckServiceOptions>(options =>
                 {

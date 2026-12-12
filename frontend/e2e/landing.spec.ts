@@ -1,6 +1,34 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
+test('workspace refresh centers the spinner and label on desktop and mobile', async ({page}) => {
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/v1/auth/me', async route => {
+    await pending
+    await route.fulfill({status: 503})
+  })
+  try {
+    await page.goto('/app', {waitUntil:'domcontentloaded'})
+    await page.reload({waitUntil:'domcontentloaded'})
+    const loader = page.getByRole('status').filter({hasText:'Loading workspace'})
+    await expect(loader).toBeVisible()
+    for (const size of [{width:1280,height:800},{width:375,height:812}]) {
+      await page.setViewportSize(size)
+      const offset = await loader.evaluate(element => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const box = range.getBoundingClientRect()
+        return Math.max(Math.abs(box.left + box.width/2 - innerWidth/2),
+          Math.abs(box.top + box.height/2 - innerHeight/2))
+      })
+      expect(offset).toBeLessThan(3)
+    }
+  } finally {
+    release()
+  }
+})
+
 test('Install GitHub App starts a protected challenge and follows the returned URL', async ({page}) => {
   const destination = 'https://github.com/apps/devshield-codeprotection/installations/new?state=test'
   await page.route(destination, route => route.fulfill({body:'Installation fixture'}))
@@ -78,4 +106,24 @@ test('workspace links render their own pages in both themes and on mobile', asyn
   await expect(page.locator('.sidebar')).toBeHidden()
   await page.reload()
   await expect(page.getByRole('heading',{name:'Protection rules'})).toBeVisible()
+})
+
+test('owner can import a missed pull request', async ({page}) => {
+  let imported=false
+  await page.route('**/hubs/**',route=>route.abort())
+  await page.route('**/api/v1/**',route=>{
+    const req=route.request()
+    const url=new URL(req.url())
+    if(url.pathname.endsWith('/repositories/r/pull-requests/sync')){
+      imported=req.method()==='POST' && req.headers()['x-devshield-csrf']==='1' && url.searchParams.get('workspaceId')==='w'
+      return route.fulfill({status:imported?204:403})
+    }
+    if(url.pathname.endsWith('/me'))return route.fulfill({json:{login:'dev',workspaces:[{id:'w',name:'Personal',role:'Owner'}]}})
+    if(url.pathname.endsWith('/repositories'))return route.fulfill({json:{items:[{id:'r',fullName:'dev/repo',status:'Connected'}]}})
+    return route.fulfill({json:imported?[{id:'p',number:42,title:'Checkout',headSha:'abcd'}]:[]})
+  })
+  await page.goto('/app/pull-requests')
+  await expect(page.getByText('No tracked pull requests')).toBeVisible()
+  await page.getByRole('button',{name:'Sync from GitHub'}).click()
+  await expect(page.getByText('#42 Checkout')).toBeVisible()
 })

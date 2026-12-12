@@ -44,3 +44,13 @@
 .app-shell .recharts-cartesian-axis-tick-value{fill:var(--muted)}
 @media(min-width:681px){.collapsed .nav-label{display:none}.collapsed .workspace{padding:6px}}
 @media(max-width:680px){.sidebar:not(.mobile-open){visibility:hidden}.scrim{z-index:6}.sidebar.mobile-open{z-index:7}.topbar>div{max-width:46%;overflow:hidden}.workspace-picker select{width:100%}.panel{padding:14px}.heading,.page-heading{align-items:stretch}.landing-footer{flex-wrap:wrap}}
+#root > .loading {
+  min-height: 100vh;
+  min-height: 100dvh;
+  justify-content: center;
+}
+
+
+.flow .graph-node { max-width: 100%; background: var(--surface); border: 0; color: var(--text); }
+.flow .graph-node small { color: var(--accent); }
+.flow .graph-node code { color: var(--muted); }
