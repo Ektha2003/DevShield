@@ -21,8 +21,12 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
 
     public string AuthorizationUrl(string state, string verifier) => AuthorizationUrl(state, verifier, Required("ClientId"));
 
-    public string ClaimAuthorizationUrl(string state, string verifier) =>
-        AuthorizationUrl(state, verifier, Required("AppClientId"));
+    public string ClaimAuthorizationUrl(string state, string verifier)
+    {
+        var clientId = Required("AppClientId");
+        _ = Required("AppClientSecret");
+        return AuthorizationUrl(state, verifier, clientId);
+    }
 
     private string AuthorizationUrl(string state, string verifier, string clientId) =>
         "https://github.com/login/oauth/authorize?" + Query(
@@ -347,7 +351,7 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
     }
 
     private string Required(string key) => configuration[$"GitHub:{key}"] is { Length: > 0 } value
-        ? value : throw new GitHubUnavailableException("GitHub integration settings are incomplete.");
+        ? value : throw new MissingGitHubSettingException(key);
 
     private long AppId() => long.TryParse(Required("AppId"), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
         && id > 0 ? id : throw new GitHubUnavailableException("GitHub App ID is invalid.");

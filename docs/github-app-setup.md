@@ -79,6 +79,8 @@ The recurrent Hangfire inbox job runs once per minute and retries provider failu
 
 ## Link an existing installation
 
+When Vite proxies an API tunnel, keep the callback and Setup URL on the HTTPS frontend. Point the GitHub webhook to the public tunnel at `/api/webhooks/github`. For local development set `DEV_API_PROXY_TARGET` to the tunnel origin in `frontend/.env.local`. Vite sends the upstream Host header and uses Microsoft's documented header for API navigations through an HTTPS Dev Tunnel. [Dev Tunnels web forwarding](https://learn.microsoft.com/en-us/azure/developer/dev-tunnels/security#anti-phishing-protection)
+
 1. In **GitHub Apps → DevShield → General**, register the same HTTPS callback used for sign-in under **Identifying and authorizing users**. For local Vite development this is `https://localhost:5173/api/v1/auth/github/callback`. Keep the post-installation Setup URL at `https://localhost:5173/api/v1/github/setup`.
 2. Set `GitHub__AppClientId` and `GitHub__AppClientSecret` on the backend, then restart it. When using .NET User Secrets the keys are `GitHub:AppClientId` and `GitHub:AppClientSecret`. These values belong to the GitHub App even when a separate OAuth App handles sign-in.
 3. In DevShield, open **Repositories → Link an existing installation** and authorize with the GitHub account used for sign-in. Choose the account whose installation you administer. DevShield holds the short-lived selection in server memory for five minutes and verifies ownership and administrative authority again at binding. GitHub documents the token and installation permissions in its [installation API reference](https://docs.github.com/en/rest/apps/installations#list-app-installations-accessible-to-the-user-access-token).

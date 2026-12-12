@@ -220,7 +220,7 @@ internal sealed class ApiExceptionHandler(
             ProblemDetails = new ProblemDetails
             {
                 Status = status,
-                Detail = exception is DevShield.Application.IntentLock.IntentValidationException or
+                Detail = exception is MissingGitHubSettingException or DevShield.Application.IntentLock.IntentValidationException or
                     DevShield.Application.IntentLock.IntentConflictException ? exception.Message : null,
                 Title = status switch
                 {

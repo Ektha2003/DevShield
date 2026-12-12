@@ -45,9 +45,12 @@ public interface IGitHubSessionStore
     Task<SignedInUser?> FindUserAsync(Guid userId, CancellationToken cancellationToken);
 }
 
-public sealed class GitHubUnavailableException(string message, TimeSpan? retryAfter = null) : Exception(message)
+public class GitHubUnavailableException(string message, TimeSpan? retryAfter = null) : Exception(message)
 {
     public TimeSpan? RetryAfter { get; } = retryAfter;
 }
+
+public sealed class MissingGitHubSettingException(string key)
+    : GitHubUnavailableException($"Configure the backend setting GitHub:{key}.");
 
 public sealed class GitHubAuthorizationException : Exception;

@@ -54,6 +54,19 @@ public sealed class GitHubGatewayTests
     }
 
     [Fact]
+    public void ClaimIdentifiesMissingAppSecretBeforeRedirecting()
+    {
+        using var rsa = RSA.Create(2048);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var config = Config(rsa);
+        config["GitHub:AppClientSecret"] = null;
+        var gateway = new GitHubGateway(new ClientFactory(new ProviderHandler(rsa)), config, cache, TimeProvider.System);
+
+        var error = Assert.Throws<MissingGitHubSettingException>(() => gateway.ClaimAuthorizationUrl("state", "verifier"));
+        Assert.Equal("Configure the backend setting GitHub:AppClientSecret.", error.Message);
+    }
+
+    [Fact]
     public async Task RateLimitedProviderHonorsCooldownWithoutCallingGitHubAgain()
     {
         using var rsa = RSA.Create(2048);
@@ -73,6 +86,7 @@ public sealed class GitHubGatewayTests
             ["GitHub:AppId"] = "5",
             ["GitHub:ClientId"] = "fixture",
             ["GitHub:AppClientId"] = "claim-fixture",
+            ["GitHub:AppClientSecret"] = "fixture-only",
             ["GitHub:PrivateKey"] = rsa.ExportPkcs8PrivateKeyPem()
         }).Build();
 
