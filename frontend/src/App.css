@@ -50,3 +50,7 @@
   justify-content: center;
 }
 
+
+.flow .graph-node { max-width: 100%; background: var(--surface); border: 0; color: var(--text); }
+.flow .graph-node small { color: var(--accent); }
+.flow .graph-node code { color: var(--muted); }

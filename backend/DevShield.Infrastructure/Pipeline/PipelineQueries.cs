@@ -46,10 +46,15 @@ public sealed class PipelineQueries(ApplicationDbContext database, TimeProvider 
 
         if (cursor is Guid after)
         {
-            query = query.Where(item => item.Id.CompareTo(after) > 0);
+            var timestamp = await query.Where(item => item.Id == after)
+                .Select(item => (DateTimeOffset?)item.CreatedAtUtc).SingleOrDefaultAsync(token);
+            if (timestamp is null) return new Page<PipelineReport>([], null);
+            query = query.Where(item => item.CreatedAtUtc < timestamp.Value ||
+                (item.CreatedAtUtc == timestamp.Value && item.Id.CompareTo(after) < 0));
         }
 
-        var rows = await query.OrderBy(item => item.Id).Take(limit + 1).ToListAsync(token);
+        var rows = await query.OrderByDescending(item => item.CreatedAtUtc).ThenByDescending(item => item.Id)
+            .Take(limit + 1).ToListAsync(token);
         var items = rows.Take(limit).Select(PipelineQueue.View).ToArray();
         return new Page<PipelineReport>(items, rows.Count > limit ? items[^1].Id : null);
     }

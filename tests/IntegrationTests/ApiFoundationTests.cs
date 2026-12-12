@@ -84,7 +84,7 @@ public sealed class ApiFoundationTests
             {
                 host.UseEnvironment("Development");
                 host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                    new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = "false" }));
+                    new Dictionary<string, string?> { ["Hangfire:Enabled"] = "false", ["Database:ApplyMigrationsOnStartup"] = "false" }));
             });
         using var client = factory.CreateClient();
 

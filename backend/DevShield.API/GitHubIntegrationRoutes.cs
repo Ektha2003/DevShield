@@ -195,11 +195,11 @@ internal static class GitHubIntegrationRoutes
     }
 
     private static async Task<IResult> SyncOpenPulls(Guid id, Guid workspaceId, HttpContext context,
-        IConfiguration config, GitHubWebhookProcessor processor, GitHubGateway gateway, CancellationToken token)
+        IConfiguration config, GitHubWebhookProcessor processor, CancellationToken token)
     {
         if (!GitHubAuthRoutes.IsSameOriginWrite(context, config)) return Results.Problem(statusCode: 403);
         return ApiFoundation.TryGetUserId(context.User, out var user) &&
-            await processor.SyncOpenAsync(user, workspaceId, id, gateway, token)
+            await processor.SyncOpenAsync(user, workspaceId, id, token)
             ? Results.NoContent() : Results.Problem(statusCode: 404);
     }
 

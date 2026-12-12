@@ -82,7 +82,7 @@ internal static class GitHubAuthRoutes
                 return Results.Problem("GitHub installation authority could not be verified.", statusCode: 403);
             }
 
-            return Results.LocalRedirect("/?github=connected");
+            return Results.LocalRedirect($"/app/repositories?workspaceId={workspace}");
         }
 
         if (context.Request.Cookies.TryGetValue(RefreshCookie, out var oldRefresh) && oldRefresh.Length == 43)
@@ -92,7 +92,7 @@ internal static class GitHubAuthRoutes
 
         var grant = await sessions.SignInAsync(identity, cancellationToken);
         WriteSession(context, grant, config, time);
-        return Results.LocalRedirect("/");
+        return Results.LocalRedirect("/app");
     }
 
     private static async Task<IResult> Refresh(HttpContext context, IConfiguration config, TimeProvider time,

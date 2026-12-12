@@ -128,8 +128,10 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
         var result = new Dictionary<int, GitHubPullInfo>();
         for (var page = 1; page <= 10; page++)
         {
-            var rows = await GetAsync<Pull[]>($"{prefix}/pulls?state=open&sort=created&direction=desc&per_page=50&page={page}",
-                token, cancellationToken);
+            using var response = await SendAsync(HttpMethod.Get,
+                ApiUrl($"{prefix}/pulls?state=open&sort=created&direction=desc&per_page=50&page={page}"),
+                token, null, cancellationToken);
+            var rows = await ReadAsync<Pull[]>(response, cancellationToken);
             foreach (var row in rows)
             {
                 if (row.Base.Repo?.Id != repository || row.Number <= 0 || string.IsNullOrWhiteSpace(row.Base.Sha)
@@ -138,7 +140,7 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
                 result[row.Number] = new GitHubPullInfo(row.Number, row.Title, row.State, row.Head.Repo?.Id,
                     row.Base.Sha, row.Head.Sha, row.Base.Ref, row.Draft);
             }
-            if (rows.Length < 50) return result.Values.ToArray();
+            if (!HasNextPage(response)) return result.Values.ToArray();
         }
         throw new GitHubUnavailableException("Pull request sync exceeded the page limit.");
     }

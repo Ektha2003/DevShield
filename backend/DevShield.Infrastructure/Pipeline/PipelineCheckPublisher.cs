@@ -96,7 +96,7 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
         var annotations = conclusion is "failure" && !ambiguous
             ? await AnnotationsAsync(run, token) : [];
         var reportUrl = ambiguous ? origin.AbsoluteUri :
-            new Uri(origin, $"/api/v1/analyses/{run.Id}?workspaceId={run.WorkspaceId}").AbsoluteUri;
+            new Uri(origin, $"/app/analyses/{run.Id}?workspaceId={run.WorkspaceId}").AbsoluteUri;
         var summary = ambiguous ? "Multiple open pull requests share this commit. Required verification needs a separate head per pull request." :
             running ? "DevShield is evaluating the approved intent, change impact, and required regression evidence." :
             risk is null ? $"Analysis {run.Status}. Required verification is incomplete." :

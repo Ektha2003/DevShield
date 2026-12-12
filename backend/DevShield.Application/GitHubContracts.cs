@@ -19,6 +19,7 @@ public interface IGitHubGateway
     Task<bool> CanAdministerAsync(string token, GitHubIdentity user, GitHubInstallationInfo installation,
         CancellationToken cancellationToken);
     Task<IReadOnlyList<GitHubRepositoryInfo>> RepositoriesAsync(long installationId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<GitHubPullInfo>> OpenPullsAsync(long installation, long repository, string fullName, CancellationToken cancellationToken);
     Task<GitHubPullInfo> PullAsync(long installationId, string fullName, int number, CancellationToken cancellationToken);
     void Invalidate(long installationId);
 }

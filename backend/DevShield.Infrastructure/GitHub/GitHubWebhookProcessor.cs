@@ -73,7 +73,7 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task<bool> SyncOpenAsync(Guid user, Guid workspace, Guid id, GitHubGateway gateway,
+    public async Task<bool> SyncOpenAsync(Guid user, Guid workspace, Guid id,
         CancellationToken token)
     {
         if (!await installations.IsOwnerAsync(user, workspace, token)) return false;
@@ -90,7 +90,7 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         if (current is null || current.Installation != candidate.Installation ||
             !await installations.IsOwnerAsync(user, workspace, token)) return false;
         await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(id), token);
-        var rows = await gateway.OpenPullsAsync(current.Installation, current.Repo.GitHubRepositoryId,
+        var rows = await github.OpenPullsAsync(current.Installation, current.Repo.GitHubRepositoryId,
             current.Repo.FullName, token);
         foreach (var row in rows)
         {

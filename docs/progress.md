@@ -20,6 +20,7 @@
 | Missing PR recovery | Owners can use Sync from GitHub on Pull requests. [Verification and limits](../codex-evidence/04-test/pr-sync.md) |
 | GitHub App install button | Added the required CSRF header. [Redirect test](../codex-evidence/04-test/install-button.md) passed with mocked endpoints. |
 | Workspace navigation and contrast | Restored sidebar layout and nested pages. [Browser checks](../codex-evidence/04-test/workspace-ui.md) passed with simulated API responses. |
+| Application bug review | [Workflow repairs and scope](application-qa.md), [local and automated verification](../codex-evidence/04-test/application-review.md). Live GitHub delivery and production routing remain unverified. |
 | Review and submission | Pending |
 
 The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.

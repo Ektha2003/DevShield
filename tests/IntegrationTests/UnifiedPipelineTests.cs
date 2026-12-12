@@ -49,7 +49,7 @@ public sealed class UnifiedPipelineTests
         Assert.Equal("failure", final.Conclusion);
         Assert.Equal(911, final.KnownId);
         Assert.Equal(3, Assert.Single(final.Annotations).Line);
-        Assert.Contains(queued.Id.ToString(), final.ReportUrl);
+        Assert.Contains($"/app/analyses/{queued.Id}?workspaceId=", final.ReportUrl);
         Assert.Equal(100, fixture.Remote.Progress.Last().Progress);
 
         var findings = (await one.Queries.FindingsAsync(fixture.Owner, fixture.Workspace, run.Id, null, 20, default))!.Items;
@@ -95,6 +95,11 @@ public sealed class UnifiedPipelineTests
         var retry = (await two.Queue.RequestAsync(fixture.Owner, fixture.Workspace, fixture.Pull, default, current.Id))!;
         Assert.NotEqual(current.Id, retry.Id);
         Assert.Equal(AnalysisStatus.Queued, retry.Status);
+        var first = await two.Queries.ListAsync(fixture.Owner, fixture.Workspace, null, null, 1, default);
+        Assert.Equal(retry.Id, Assert.Single(first.Items).Id);
+        var rest = await two.Queries.ListAsync(fixture.Owner, fixture.Workspace, null, first.NextCursor, 2, default);
+        Assert.Equal([current.Id, old.Id], rest.Items.Select(item => item.Id));
+        Assert.Null(rest.NextCursor);
     }
 
     [PostgreSqlFact]
@@ -313,6 +318,8 @@ public sealed class UnifiedPipelineTests
                 new CheckedFile(new(ArtifactState.Present, """{"openapi":"3.0.3","paths":{"/checkout":{"post":{"responses":{"200":{}}}}}}"""),
                     new(ArtifactState.Present, """{"openapi":"3.0.3","paths":{}}"""))));
 
+        public Task<IReadOnlyList<GitHubPullInfo>> OpenPullsAsync(long installation, long repository,
+            string fullName, CancellationToken token) => throw new NotSupportedException();
         public Task<GitHubPullInfo> PullAsync(long installationId, string fullName, int number, CancellationToken token) =>
             Task.FromResult(new GitHubPullInfo(number, "Fixture", "open", 501, Base, CurrentHead, "main"));
         public Task<PinnedRepository> PinRevisionAsync(long installation, long repository, string commit, CancellationToken token) =>
