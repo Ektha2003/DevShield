@@ -26,7 +26,18 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       https,
-      proxy: { '/api': target, '/health': target, '/hubs': { target, ws: true } },
+      proxy: {
+        '/api': {
+          target,
+          changeOrigin: true,
+          // Browser navigations to OAuth routes must reach the API through the configured tunnel.
+          headers: new URL(target).protocol === 'https:' && new URL(target).hostname.endsWith('.devtunnels.ms')
+            ? { 'X-Tunnel-Skip-AntiPhishing-Page': 'true' }
+            : undefined,
+        },
+        '/health': { target, changeOrigin: true },
+        '/hubs': { target, changeOrigin: true, ws: true },
+      },
     },
     build: {
       rolldownOptions: {

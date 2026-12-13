@@ -12,3 +12,7 @@
 | Automate | Workflow runs, schedules and backup evidence | Pending automation |
 
 For each milestone record date, stage, exact prompt or verbatim excerpt with chat reference, capabilities used, model and reasoning settings, decisions, changed files, verification commands and actual results, Git commits, human review, deployment and automation evidence and remaining limitations. Mark unknown model or reasoning settings as requiring manual confirmation. Redact secrets before attaching evidence.
+
+The [December workspace review](04-test/application-review.md) covers application fixes and verification across the API, database and browser.
+
+The [Phase 1 demo workflow record](04-test/phase-1-demo-flows.md) compares the maintainer’s review with the baseline and records the test outcomes.

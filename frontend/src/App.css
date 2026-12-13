@@ -44,3 +44,75 @@
 .app-shell .recharts-cartesian-axis-tick-value{fill:var(--muted)}
 @media(min-width:681px){.collapsed .nav-label{display:none}.collapsed .workspace{padding:6px}}
 @media(max-width:680px){.sidebar:not(.mobile-open){visibility:hidden}.scrim{z-index:6}.sidebar.mobile-open{z-index:7}.topbar>div{max-width:46%;overflow:hidden}.workspace-picker select{width:100%}.panel{padding:14px}.heading,.page-heading{align-items:stretch}.landing-footer{flex-wrap:wrap}}
+#root > .loading {
+  min-height: 100vh;
+  min-height: 100dvh;
+  justify-content: center;
+}
+
+
+.flow .graph-node { max-width: 100%; background: var(--surface); border: 0; color: var(--text); }
+.flow .graph-node small { color: var(--accent); }
+.flow .graph-node code { color: var(--muted); }
+
+/* Status badge tones, readable in both themes. Badges carry a `tone-*` class derived from the API value. */
+:root{--tone-neutral-bg:#eef1f6;--tone-neutral-fg:#334155;--tone-neutral-line:#d5dbe6;--tone-danger-bg:#fdecec;--tone-danger-fg:#a61b1b;--tone-danger-line:#f3c1c1;--tone-warn-bg:#fff4e0;--tone-warn-fg:#8a4b00;--tone-warn-line:#f1d29b;--tone-ok-bg:#e7f6ed;--tone-ok-fg:#17643a;--tone-ok-line:#b7e2c6;--tone-info-bg:#eceeff;--tone-info-fg:#3730a3;--tone-info-line:#c9ccfb}
+.theme-dark,.preview{--tone-neutral-bg:#202a3b;--tone-neutral-fg:#c3cbe0;--tone-neutral-line:#46506a;--tone-danger-bg:#401f2a;--tone-danger-fg:#ff9b9e;--tone-danger-line:#78393c;--tone-warn-bg:#382c1d;--tone-warn-fg:#ffc46a;--tone-warn-line:#765324;--tone-ok-bg:#18372a;--tone-ok-fg:#6de5a0;--tone-ok-line:#245c42;--tone-info-bg:#202747;--tone-info-fg:#b8bfff;--tone-info-line:#3a4686}
+.badge{gap:4px;padding:3px 8px;font-size:11px;line-height:1.4;background:var(--tone-neutral-bg);color:var(--tone-neutral-fg);border-color:var(--tone-neutral-line)}
+.badge:is(.tone-high,.tone-critical,.tone-confirmed-violation,.tone-failed,.tone-failure,.tone-blocked,.tone-breaking,.tone-timed-out,.tone-disconnected){background:var(--tone-danger-bg);color:var(--tone-danger-fg);border-color:var(--tone-danger-line)}
+.badge:is(.tone-medium,.tone-potential-impact,.tone-partial,.tone-incomplete-verification,.tone-incomplete,.tone-potentially-breaking,.tone-suspended,.tone-action-required,.tone-missing,.tone-review-required){background:var(--tone-warn-bg);color:var(--tone-warn-fg);border-color:var(--tone-warn-line)}
+.badge:is(.tone-low,.tone-completed,.tone-active,.tone-success,.tone-passed,.tone-connected,.tone-non-breaking,.tone-present,.tone-public){background:var(--tone-ok-bg);color:var(--tone-ok-fg);border-color:var(--tone-ok-line)}
+.badge:is(.tone-queued,.tone-running,.tone-pending,.tone-draft,.tone-informational,.tone-info,.tone-in-progress,.tone-private){background:var(--tone-info-bg);color:var(--tone-info-fg);border-color:var(--tone-info-line)}
+
+/* Readability: raise the smallest text in the workspace to at least 11–13px. */
+.app-shell .eyebrow,.page-heading>div>small{display:block;font-size:11px;font-weight:700;letter-spacing:.12em;color:var(--accent)}
+.app-shell .nav-label{font-size:10px}
+.app-shell .panel h2{font-size:16px}
+.app-shell :is(.heading p,.panel>p,.page-heading p){font-size:14px}
+.app-shell :is(.list-row code,.table-wrap code,.finding>code,.finding pre,.graph-node code,.chip-row code){font-size:12px}
+.app-shell th{font-size:11px}
+.app-shell :is(.topbar,.workspace strong,.workspace small,.metrics span,.repo-card>small,.repo-card>span:last-child,.report-banner>span,.graph-toolbar,.graph-toolbar>span,.checkbox-label,.intent-link label,.graph-details,.graph>p,.loading,.finding>p,.finding>small,.finding-meta small,.panel-title>a,.text-link){font-size:13px}
+.app-shell .graph-node small{font-size:11px}
+.app-shell .finding h3{font-size:15px;line-height:1.4}
+.app-shell .finding pre{background:var(--surface2);color:var(--text);border:1px solid var(--line)}
+
+/* Header: sidebar toggle state and the recent activity menu. */
+.collapse-toggle svg{transition:transform .18s}
+.collapse-toggle.is-collapsed svg{transform:rotate(180deg)}
+.activity-menu{position:relative}
+.activity-popover{position:fixed;top:58px;right:16px;z-index:20;display:grid;gap:4px;width:min(360px,calc(100vw - 24px));max-height:70vh;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--text);box-shadow:0 18px 48px #0f172a33;font-size:13px}
+.activity-popover>b{padding:4px 6px 8px}
+.activity-item{display:grid;gap:4px;padding:9px 8px;border-radius:8px}
+.activity-item:hover,.activity-item:focus-visible{background:var(--surface2)}
+.activity-item small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.activity-badges{display:flex;gap:6px;flex-wrap:wrap}
+.activity-popover>.text-link{padding:8px 6px 2px}
+
+/* Navigation helpers, onboarding and analysis history links. */
+.back-link{display:inline-flex;margin-bottom:14px}
+.text-link.inline{display:inline;font-size:inherit}
+.analysis-link{display:grid;gap:3px}
+.analysis-link b{color:var(--text)}
+.analysis-link small{color:var(--muted)}
+.getting-started{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+.setup-steps{display:grid;gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.setup-steps li{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
+.setup-steps i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--tone-info-bg);color:var(--tone-info-fg);font-style:normal;font-weight:700}
+.setup-steps span{display:grid;gap:4px;flex:1;min-width:220px}
+.setup-steps small{color:var(--muted);font-size:13px;line-height:1.5}
+
+/* Analysis report: grouped findings, affected modules and hints. */
+.finding-group+.finding-group{margin-top:18px}
+.group-title{display:flex;align-items:center;gap:8px;margin:12px 0 2px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.group-title span{padding:1px 8px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);font-size:12px;letter-spacing:0}
+.finding-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.impact-summary{margin-top:14px;color:var(--muted);font-size:13px}
+.impact-summary h3{margin:0 0 6px;font-size:14px;color:var(--text)}
+.chip-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip-row code{padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface2);color:var(--text)}
+.hint{color:var(--muted);font-size:13px}
+p.hint{margin:4px 10px 10px}
+.field-help{color:var(--muted);font-size:12px;line-height:1.5}
+.field-with-help{display:grid;gap:6px;min-width:0}
+.rule-form{align-items:start}
+.rule-form>label,.field-with-help>label{align-content:start}

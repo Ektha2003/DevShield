@@ -238,8 +238,7 @@ public sealed class PipelineProcessor(ApplicationDbContext database, IIntentGitH
         }
 
         run.PipelineRiskLevel = (int)risk.Level;
-        run.IntentVerdict = status == AnalysisStatus.Cancelled ? "Cancelled" : !risk.RequiredVerificationComplete ? "Incomplete" :
-            risk.RequiredVerificationPassed ? "Passed" : "Blocked";
+        run.IntentVerdict = risk.Verdict(status);
         run.PipelineSummaryJson = JsonSerializer.Serialize(new PipelineSummary(risk, run.IntentVerdict,
             status == AnalysisStatus.Cancelled ? "Cancelled" : impact is null ? "Unavailable" :
             impact.Coverage.Length == 0 ? "Complete" : "Partial", coverage), PipelineQueue.Json);

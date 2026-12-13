@@ -109,7 +109,7 @@ public static class GitHubWebhook
 }
 
 public sealed record WebhookNotice(long InstallationId, string Action, long? RepositoryId = null,
-    int? PullNumber = null, long[]? RemovedRepositoryIds = null, WebhookWorkflow? Workflow = null);
+    int? PullNumber = null, long[]? RemovedRepositoryIds = null, WebhookWorkflow? Workflow = null, Guid? RequestedBy = null);
 
 public sealed record WebhookWorkflow(long RunId, long WorkflowId, int Attempt, string HeadSha, string Status,
     string? Conclusion, DateTimeOffset UpdatedAtUtc);

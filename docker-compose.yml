@@ -37,6 +37,9 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       Auth__SigningKey: ${Auth__SigningKey:-}
       GitHub__PublicOrigin: ${GitHub__PublicOrigin:-}
+      GitHub__AppClientId: ${GitHub__AppClientId:-}
+      GitHub__AppClientSecret: ${GitHub__AppClientSecret:-}
+      PublicAppUrl: ${PublicAppUrl:-}
       GitHub__AppId: ${GitHub__AppId:-}
       GitHub__AppSlug: ${GitHub__AppSlug:-}
       GitHub__ClientId: ${GitHub__ClientId:-}
