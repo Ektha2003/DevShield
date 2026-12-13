@@ -289,6 +289,13 @@ public sealed class GitHubFlowTests
         db.RepositoryGrants.Add(new RepositoryGrant { WorkspaceId = workspace, RepositoryId = repository.Id, UserId = member.UserId });
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(syncUrl, null)).StatusCode);
+        var pullsUrl = $"{Prefix}/repositories/{repository.Id}/pull-requests?workspaceId={workspace}";
+        github.FirstPullOpen = false;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(syncUrl, null)).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<IntentPullView[]>(pullsUrl))!);
+        github.FirstPullOpen = true;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(syncUrl, null)).StatusCode);
+        Assert.Single((await client.GetFromJsonAsync<IntentPullView[]>(pullsUrl))!);
         member.Role = WorkspaceRole.Developer;
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(syncUrl, null)).StatusCode);
@@ -386,6 +393,7 @@ public sealed class GitHubFlowTests
         public long? Uninstalled { get; set; }
         public int Exchanges { get; private set; }
         public bool AllowedInstallation { get; set; } = true;
+        public bool FirstPullOpen { get; set; } = true;
         public string AuthorizationUrl(string state, string verifier)
         {
             this.verifier = verifier;
@@ -424,7 +432,8 @@ public sealed class GitHubFlowTests
             CancellationToken token)
         {
             var pull = await PullAsync(installation, "developer/example", 1, token);
-            return [pull, pull with { Number = 2, Draft = true }, pull with { Number = 3, HeadRepositoryId = 999 }];
+            GitHubPullInfo[] others = [pull with { Number = 2, Draft = true }, pull with { Number = 3, HeadRepositoryId = 999 }];
+            return FirstPullOpen ? [pull, .. others] : others;
         }
 
         public Task<GitHubPullInfo> PullAsync(long installationId, string fullName, int number,

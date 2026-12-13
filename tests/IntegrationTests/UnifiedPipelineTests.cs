@@ -38,6 +38,9 @@ public sealed class UnifiedPipelineTests
         await Task.WhenAll(one.Processor.ProcessAsync(queued.Id, default), two.Processor.ProcessAsync(queued.Id, default));
 
         var run = (await Result(one, fixture, queued.Id))!;
+        Assert.False(string.IsNullOrEmpty(run.RepositoryFullName));
+        Assert.True(run.PullRequestNumber > 0);
+        Assert.False(string.IsNullOrEmpty(run.PullRequestTitle));
         Assert.Equal(AnalysisStatus.Completed, run.Status);
         Assert.Equal(RiskLevel.High, run.RiskLevel);
         Assert.True(run.Summary!.Risk.RequiredVerificationComplete);

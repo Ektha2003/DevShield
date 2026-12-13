@@ -31,8 +31,16 @@ public sealed class PipelineQueries(ApplicationDbContext database, TimeProvider 
 
     public async Task<PipelineReport?> GetAsync(Guid user, Guid workspace, Guid id, CancellationToken token)
     {
-        var run = await Visible(user, workspace).SingleOrDefaultAsync(item => item.Id == id, token);
-        return run is null ? null : PipelineQueue.View(run);
+        var row = await (from run in Visible(user, workspace)
+                         join catalog in database.Repositories on run.RepositoryId equals catalog.Id
+                         join pull in database.PullRequests on run.PullRequestId equals pull.Id
+                         where run.Id == id && catalog.WorkspaceId == workspace && pull.WorkspaceId == workspace &&
+                             pull.RepositoryId == catalog.Id
+                         select new { Run = run, catalog.FullName, pull.Number, pull.Title }).SingleOrDefaultAsync(token);
+        return row is null ? null : PipelineQueue.View(row.Run) with
+        {
+            RepositoryFullName = row.FullName, PullRequestNumber = row.Number, PullRequestTitle = row.Title
+        };
     }
 
     public async Task<Page<PipelineReport>> ListAsync(Guid user, Guid workspace, Guid? repo, Guid? cursor, int limit,

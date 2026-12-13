@@ -176,7 +176,7 @@ test('owner links an existing installation, connects a repository and reviews it
   await expect(page.getByRole('link').filter({hasText:repository.fullName})).toBeVisible()
   await page.getByRole('link',{name:'Pull requests',exact:true}).click()
   await page.getByRole('button',{name:'Analyze',exact:true}).click()
-  await expect(page.getByText('High risk',{exact:true})).toHaveClass(/badge high/)
+  await expect(page.getByText('High risk',{exact:true})).toHaveClass(/badge tone-high/)
   await expect(page.getByText('Blocked by confirmed violations')).toBeVisible()
   await expect(page.getByText('Loading findings')).toBeVisible()
   releaseFindings()

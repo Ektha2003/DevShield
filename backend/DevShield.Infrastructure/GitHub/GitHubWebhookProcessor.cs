@@ -89,12 +89,16 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
                     select new { Repo = repo, Installation = app.GitHubInstallationId };
         var candidate = await query.AsNoTracking().SingleOrDefaultAsync(token);
         if (candidate is null) return false;
+        // Read GitHub before taking the transaction and advisory locks, so slow or paged responses
+        // do not block webhook, analysis and policy work for this installation.
+        var fetchedAt = time.GetUtcNow();
+        var rows = await github.OpenPullsAsync(candidate.Installation, candidate.Repo.GitHubRepositoryId, token);
         await using var transaction = await database.Database.BeginTransactionAsync(token);
         await IntegrationLocks.LockAsync(database, InstallationService.Key(candidate.Installation), token);
         var current = await query.SingleOrDefaultAsync(token);
         if (current is null || current.Installation != candidate.Installation ||
             !await CanSyncAsync(user, workspace, id, token)) return false;
-        await ImportOpenAsync(current.Repo, current.Installation, token);
+        await ApplyOpenAsync(current.Repo, rows, fetchedAt, token);
         await transaction.CommitAsync(token);
         return true;
     }
@@ -109,12 +113,34 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
     private async Task ImportOpenAsync(Repository repo, long installation, CancellationToken token)
     {
         await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repo.Id), token);
+        var fetchedAt = time.GetUtcNow();
         var rows = await github.OpenPullsAsync(installation, repo.GitHubRepositoryId, token);
+        await ApplyOpenAsync(repo, rows, fetchedAt, token);
+    }
+
+    private async Task ApplyOpenAsync(Repository repo, IReadOnlyList<GitHubPullInfo> rows, DateTimeOffset fetchedAt,
+        CancellationToken token)
+    {
+        await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repo.Id), token);
         foreach (var row in rows)
         {
-            await ApplyPullAsync(repo, row, token);
+            await ApplyPullAsync(repo, row, token, fetchedAt);
             await database.SaveChangesAsync(token);
         }
+
+        // The gateway returns every open pull request or fails, so a tracked pull request missing from the list
+        // was closed or merged while its webhook was missed. Rows changed after the list was read are left to
+        // their own webhook projection.
+        var open = rows.Select(row => row.Number).ToHashSet();
+        var tracked = await database.PullRequests.Where(item => item.WorkspaceId == repo.WorkspaceId &&
+            item.RepositoryId == repo.Id && item.ClosedAtUtc == null && item.UpdatedAtUtc <= fetchedAt)
+            .ToListAsync(token);
+        foreach (var pull in tracked.Where(item => !open.Contains(item.Number)))
+        {
+            await CloseAsync(pull, token);
+        }
+
+        await database.SaveChangesAsync(token);
     }
 
     private async Task ProjectPullAsync(GitHubInstallation installation, Repository repository, int number,
@@ -125,18 +151,23 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         await ApplyPullAsync(repository, remote, cancellationToken);
     }
 
-    private async Task ApplyPullAsync(Repository repository, GitHubPullInfo remote, CancellationToken cancellationToken)
+    private async Task ApplyPullAsync(Repository repository, GitHubPullInfo remote, CancellationToken cancellationToken,
+        DateTimeOffset? observedAt = null)
     {
         var number = remote.Number;
         var pull = await database.PullRequests.SingleOrDefaultAsync(item => item.WorkspaceId == repository.WorkspaceId &&
             item.RepositoryId == repository.Id && item.Number == number, cancellationToken);
+        if (observedAt is DateTimeOffset read && pull is not null && pull.UpdatedAtUtc > read)
+        {
+            // A webhook projected a newer state after this list was read from GitHub.
+            return;
+        }
+
         if (remote.HeadRepositoryId != repository.GitHubRepositoryId || remote.State != "open" || remote.Draft)
         {
             if (pull is not null)
             {
-                pull.ClosedAtUtc = time.GetUtcNow();
-                await intentQueue.InvalidateLockedAsync(pull, cancellationToken);
-                await pipeline.InvalidateLockedAsync(pull, cancellationToken);
+                await CloseAsync(pull, cancellationToken);
             }
 
             return;
@@ -157,6 +188,13 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
         pull.BaseBranch = remote.BaseBranch;
         pull.ClosedAtUtc = null;
         await pipeline.EnqueueLockedAsync(pull, cancellationToken);
+    }
+
+    private async Task CloseAsync(PullRequest pull, CancellationToken cancellationToken)
+    {
+        pull.ClosedAtUtc = time.GetUtcNow();
+        await intentQueue.InvalidateLockedAsync(pull, cancellationToken);
+        await pipeline.InvalidateLockedAsync(pull, cancellationToken);
     }
 
     private async Task ProjectWorkflowAsync(Repository repository, WebhookWorkflow workflow,
