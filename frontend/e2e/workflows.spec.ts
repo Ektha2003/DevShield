@@ -128,6 +128,19 @@ test('scan history and inventory load independently and use a pinned scan for pa
   await expect(page.getByRole('button',{name:'Disconnect'})).toHaveCount(0)
 })
 
+test('owner can return to repositories after GitHub rejects the App credentials', async ({page}) => {
+  await workspace(page, async (route, path) => {
+    if (path.endsWith('/claims/start')) return route.fulfill({json: {url: '/auth/error?reason=app-client'}})
+    return route.fulfill({json: path.endsWith('/repositories') ? empty : []})
+  })
+  await page.goto('/app/repositories')
+  const link = page.getByRole('button', {name: 'Link an existing installation'})
+  await link.click()
+  await expect(page.getByRole('alert')).toContainText('GitHub:AppClientSecret')
+  await page.getByRole('link', {name: 'Return to repositories'}).click()
+  await expect(link).toBeEnabled()
+})
+
 test('owner links an existing installation, connects a repository and reviews its imported PR',async({page})=>{
   let signedIn=false
   let linked=false

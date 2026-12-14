@@ -1,5 +1,7 @@
 # Competition evidence
 
+The [existing installation callback investigation](04-test/installation-callback.md) covers GitHub client credential rejection, the recovery screen and local checks.
+
 | Lifecycle stage | Capture | Status |
 | --- | --- | --- |
 | Understand | Actual prompts and requirements decisions | [GitHub OAuth 503 root cause](01-understand/github-credentials.md), [Detailed planning research](01-understand/README.md), [initial architecture](01-architecture.md) |

@@ -41,11 +41,20 @@ internal static class GitHubClaimRoutes
     {
         if (challenge.UserId is not Guid user || challenge.WorkspaceId is not Guid workspace ||
             challenge.SessionId is not Guid session || !await sessions.IsActiveAsync(user, session, token) ||
-            !await installs.IsOwnerAsync(user, workspace, token)) return Results.LocalRedirect("/auth/error");
-        var access = await gateway.ExchangeClaimAsync(code, verifier, token);
-        if (string.IsNullOrEmpty(access)) return Results.LocalRedirect("/auth/error");
+            !await installs.IsOwnerAsync(user, workspace, token)) return Results.LocalRedirect("/auth/error?reason=claim-session");
+
+        string? access;
+        try
+        {
+            access = await gateway.ExchangeClaimAsync(code, verifier, token);
+        }
+        catch (GitHubExchangeException error) when (error.Failure == GitHubExchangeFailure.Credentials)
+        {
+            return Results.LocalRedirect("/auth/error?reason=app-client");
+        }
+        if (string.IsNullOrEmpty(access)) return Results.LocalRedirect("/auth/error?reason=exchange");
         var identity = await github.IdentityAsync(access, token);
-        if (!await installs.IsIdentityAsync(user, identity.Id, token)) return Results.LocalRedirect("/auth/error");
+        if (!await installs.IsIdentityAsync(user, identity.Id, token)) return Results.LocalRedirect("/auth/error?reason=claim-account");
         var choices = await gateway.AccessibleInstallationsAsync(access, token);
         cache.Set(new ClaimKey(user, workspace, session), new Selection(identity, access, choices), TimeSpan.FromMinutes(5));
         return Results.LocalRedirect($"/app/repositories?workspaceId={workspace}&github=claim");

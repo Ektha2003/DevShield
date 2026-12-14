@@ -54,7 +54,17 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
             }), cancellationToken);
         using (response)
         {
-            return (await ReadAsync<OAuthToken>(response, cancellationToken)).Token;
+            // GitHub can return HTTP 200 with an OAuth error. Never forward provider text.
+            var result = await ReadAsync<OAuthToken>(response, cancellationToken);
+            if (result.Error is null && !string.IsNullOrWhiteSpace(result.Token)) return result.Token;
+            throw new GitHubExchangeException(result.Error switch
+            {
+                "incorrect_client_credentials" => GitHubExchangeFailure.Credentials,
+                "redirect_uri_mismatch" => GitHubExchangeFailure.Callback,
+                "bad_verification_code" => GitHubExchangeFailure.Code,
+                "unverified_user_email" => GitHubExchangeFailure.Email,
+                _ => GitHubExchangeFailure.Unknown
+            });
         }
     }
 
@@ -369,7 +379,7 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
     private static string Base64Url(byte[] value) =>
         Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private sealed record OAuthToken([property: JsonPropertyName("access_token")] string? Token);
+    private sealed record OAuthToken([property: JsonPropertyName("access_token")] string? Token, string? Error);
     private sealed record InstallationToken(string Token, [property: JsonPropertyName("expires_at")] DateTimeOffset ExpiresAt);
     private sealed record Account(long Id, string Login, string Type);
     private sealed record Installation(long Id, [property: JsonPropertyName("app_id")] long AppId, Account Account,

@@ -54,7 +54,7 @@ internal static class GitHubAuthRoutes
         if (code is not { Length: > 0 and <= 256 } ||
             !context.Request.Cookies.TryGetValue(StateCookie, out var verifier))
         {
-            return CallbackError(context, "GitHub authorization could not be validated.", 400);
+            return CallbackError(context, "GitHub authorization could not be validated.", 400, "request");
         }
 
         var challenge = await challenges.ConsumeAsync(state, verifier, "login", cancellationToken) ??
@@ -62,7 +62,7 @@ internal static class GitHubAuthRoutes
             await challenges.ConsumeAsync(state, verifier, "claim", cancellationToken);
         if (challenge is null)
         {
-            return CallbackError(context, "GitHub authorization could not be validated.", 400);
+            return CallbackError(context, "GitHub authorization could not be validated.", 400, "request");
         }
 
         context.Response.Cookies.Delete(StateCookie, Cookie(SameSiteMode.Lax));
@@ -158,18 +158,30 @@ internal static class GitHubAuthRoutes
     internal static async ValueTask<object?> HandleProviderError(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
     {
         try { return await next(invocation); }
+        catch (GitHubExchangeException error)
+        {
+            var context = invocation.HttpContext;
+            return error.Failure switch
+            {
+                GitHubExchangeFailure.Credentials => CallbackError(context, "GitHub rejected the sign-in client credentials.", 503, "login-client"),
+                GitHubExchangeFailure.Callback => CallbackError(context, "GitHub rejected the callback URL.", 503, "callback"),
+                GitHubExchangeFailure.Code => CallbackError(context, "GitHub rejected the authorization code.", 400, "request"),
+                GitHubExchangeFailure.Email => CallbackError(context, "Verify your primary email on GitHub.", 403, "email"),
+                _ => CallbackError(context, "GitHub could not complete authorization.", 400, "exchange")
+            };
+        }
         catch (Exception error) when (error is GitHubUnavailableException or GitHubAuthorizationException or HttpRequestException ||
             (error is OperationCanceledException && !invocation.HttpContext.RequestAborted.IsCancellationRequested))
         {
             return CallbackError(invocation.HttpContext, "GitHub could not complete the authorization request.",
-                error is GitHubAuthorizationException ? 403 : 503);
+                error is GitHubAuthorizationException ? 403 : 503, "provider");
         }
     }
 
-    internal static IResult CallbackError(HttpContext context, string detail, int status)
+    internal static IResult CallbackError(HttpContext context, string detail, int status, string? reason = null)
     {
         return context.Request.GetTypedHeaders().Accept?.Any(item => item.MediaType.Value == "text/html") == true
-            ? Results.LocalRedirect("/auth/error")
+            ? Results.LocalRedirect(reason is null ? "/auth/error" : $"/auth/error?reason={reason}")
             : Results.Problem(detail, statusCode: status);
     }
 

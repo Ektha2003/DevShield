@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 
@@ -14,8 +14,26 @@ vi.mock('@microsoft/signalr', () => ({
 }))
 
 afterEach(() => {
+  cleanup()
   vi.unstubAllGlobals()
   window.history.replaceState({}, '', '/')
+})
+
+describe('GitHub authorization recovery', () => {
+  it('points to GitHub App configuration without offering an unrelated sign-in retry', () => {
+    window.history.replaceState({}, '', '/auth/error?reason=app-client')
+    render(<App/>)
+    expect(screen.getByRole('alert')).toHaveTextContent('GitHub:AppClientSecret')
+    expect(screen.getByRole('link', { name: 'Return to repositories' })).toHaveAttribute('href', '/app/repositories')
+    expect(screen.queryByRole('link', { name: 'Sign in again' })).not.toBeInTheDocument()
+  })
+
+  it('does not display arbitrary provider text from the URL', () => {
+    window.history.replaceState({}, '', '/auth/error?reason=untrusted&error_description=untrusted')
+    render(<App/>)
+    expect(screen.getByRole('alert')).not.toHaveTextContent('untrusted')
+    expect(screen.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/api/v1/auth/github')
+  })
 })
 
 describe('public landing page', () => {

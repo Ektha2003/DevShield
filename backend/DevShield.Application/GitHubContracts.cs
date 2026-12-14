@@ -53,4 +53,12 @@ public class GitHubUnavailableException(string message, TimeSpan? retryAfter = n
 public sealed class MissingGitHubSettingException(string key)
     : GitHubUnavailableException($"Configure the backend setting GitHub:{key}.");
 
+public enum GitHubExchangeFailure { Credentials, Callback, Code, Email, Unknown }
+
+public sealed class GitHubExchangeException(GitHubExchangeFailure failure)
+    : Exception("GitHub could not exchange the authorization code.")
+{
+    public GitHubExchangeFailure Failure { get; } = failure;
+}
+
 public sealed class GitHubAuthorizationException : Exception;

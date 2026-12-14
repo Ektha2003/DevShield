@@ -53,6 +53,41 @@ public sealed class GitHubGatewayTests
         Assert.Equal([201L, 202L], choices.Select(choice => choice.Id));
     }
 
+    [Theory]
+    [InlineData("incorrect_client_credentials", GitHubExchangeFailure.Credentials)]
+    [InlineData("bad_verification_code", GitHubExchangeFailure.Code)]
+    [InlineData("redirect_uri_mismatch", GitHubExchangeFailure.Callback)]
+    [InlineData("unverified_user_email", GitHubExchangeFailure.Email)]
+    [InlineData("untrusted-provider-message", GitHubExchangeFailure.Unknown)]
+    public async Task ClaimClassifiesOAuthErrorsWithoutEchoingProviderText(string error, GitHubExchangeFailure expected)
+    {
+        using var rsa = RSA.Create(2048);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var gateway = new GitHubGateway(new ClientFactory(new ExchangeHandler(error)), Config(rsa), cache, TimeProvider.System);
+        var failure = await Assert.ThrowsAsync<GitHubExchangeException>(() =>
+            gateway.ExchangeClaimAsync("test-code", "verifier", default));
+        Assert.Equal(expected, failure.Failure);
+        Assert.DoesNotContain("untrusted", failure.ToString());
+    }
+
+    private sealed class ExchangeHandler(string error) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("https://github.com/login/oauth/access_token", request.RequestUri!.AbsoluteUri);
+            var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(token));
+            Assert.Equal("claim-fixture", form["client_id"]);
+            Assert.Equal("fixture-only", form["client_secret"]);
+            Assert.Equal("https://devshield.test/api/v1/auth/github/callback", form["redirect_uri"]);
+            Assert.Equal("verifier", form["code_verifier"]);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { error, error_description = "untrusted text" })
+            };
+        }
+    }
+
     [Fact]
     public void ClaimIdentifiesMissingAppSecretBeforeRedirecting()
     {

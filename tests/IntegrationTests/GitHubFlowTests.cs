@@ -51,7 +51,7 @@ public sealed class GitHubFlowTests
         browser.Headers.Accept.ParseAdd("text/html");
         using var failure = await client.SendAsync(browser);
         Assert.Equal(HttpStatusCode.Redirect, failure.StatusCode);
-        Assert.Equal("/auth/error", failure.Headers.Location!.OriginalString);
+        Assert.Equal("/auth/error?reason=request", failure.Headers.Location!.OriginalString);
 
         using var success = await client.GetAsync($"{Prefix}/auth/github/callback?code=test&state={login}");
         Assert.Equal(HttpStatusCode.Redirect, success.StatusCode);
@@ -233,6 +233,30 @@ public sealed class GitHubFlowTests
     }
 
     [PostgreSqlFact]
+    public async Task ClaimCredentialFailureConsumesStateWithoutCreatingChoicesOrSigningOut()
+    {
+        var connection = await CreateDatabaseAsync();
+        var github = new FakeGitHub { RejectAppCredentials = true };
+        await using var factory = CreateFactory(connection, github);
+        using var client = Client(factory);
+        await SignInAsync(client);
+        var workspace = (await client.GetFromJsonAsync<SignedInUser>($"{Prefix}/auth/me", ResponseJson))!.Workspaces.Single().Id;
+        AddCsrf(client);
+        using var start = await client.PostAsync($"{Prefix}/github/claims/start?workspaceId={workspace}", null);
+        var url = (await start.Content.ReadFromJsonAsync<InstallLink>())!.Url;
+        var state = QueryHelpers.ParseQuery(new Uri(url).Query)["state"];
+        var path = $"{Prefix}/auth/github/callback?state={state}&code=test";
+        using var browser = new HttpRequestMessage(HttpMethod.Get, path);
+        browser.Headers.Accept.ParseAdd("text/html");
+        using var failure = await client.SendAsync(browser);
+        Assert.Equal(HttpStatusCode.Redirect, failure.StatusCode);
+        Assert.Equal("/auth/error?reason=app-client", failure.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.Gone, (await client.GetAsync($"{Prefix}/github/claims?workspaceId={workspace}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{Prefix}/auth/me")).StatusCode);
+    }
+
+    [PostgreSqlFact]
     public async Task ClaimRequiresFreshSessionAuthorityAndReconnectsAfterReinstall()
     {
         var connection = await CreateDatabaseAsync();
@@ -401,8 +425,10 @@ public sealed class GitHubFlowTests
         }
 
         public string ClaimAuthorizationUrl(string state, string verifier) => AuthorizationUrl(state, verifier);
+        public bool RejectAppCredentials { get; init; }
         public Task<string?> ExchangeClaimAsync(string code, string verifier, CancellationToken token) =>
-            ExchangeAsync(code, verifier, token);
+            RejectAppCredentials ? throw new GitHubExchangeException(GitHubExchangeFailure.Credentials)
+                : ExchangeAsync(code, verifier, token);
         public Task<IReadOnlyList<ClaimableInstallation>> AccessibleInstallationsAsync(string userToken, CancellationToken token) =>
             Task.FromResult<IReadOnlyList<ClaimableInstallation>>([new(202, "developer")]);
 

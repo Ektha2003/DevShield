@@ -337,5 +337,29 @@ function WorkspaceRoutes({user:u}:{user:User}) {
   if(requested) return <Load text="Loading workspace"/>
   return <Shell key={w.id} user={u}><Routes><Route index element={<Dashboard user={u}/>}/><Route path="repositories" element={<Repositories user={u}/>}/><Route path="repositories/:id" element={<RepositoryDetail user={u}/>}/><Route path="pull-requests" element={<Pulls user={u}/>}/><Route path="analyses" element={<Analyses user={u}/>}/><Route path="analyses/:id" element={<Report user={u}/>}/><Route path="graph/:id" element={<DependencyGraph user={u}/>}/><Route path="intents" element={<Intents user={u}/>}/><Route path="intents/new" element={<IntentForm user={u}/>}/><Route path="intents/:id/edit" element={<IntentForm user={u}/>}/><Route path="rules" element={<Rules user={u}/>}/><Route path="onboarding" element={<Onboarding user={u}/>}/><Route path="*" element={<section className="page"><h1>Page not found</h1><Link to="/app">Return to overview</Link></section>}/></Routes></Shell>}
 function Docs(){return <main className="auth-page"><Shield/><h1>DevShield documentation</h1><p>Architecture, supported patterns, security, and local setup.</p><a className="button primary" href="https://github.com/Ektha2003/DevShield/tree/main/docs">Browse docs <ArrowRight size={15}/></a><Link to="/">Back</Link></main>}
-function RoutesRoot(){return <Routes><Route path="/" element={<Landing/>}/><Route path="/docs" element={<Docs/>}/><Route path="/auth/error" element={<main className="auth-page"><h1>GitHub authorization could not be completed</h1><p>Your request may have expired, or this GitHub account may need installation administrator access.</p><Link to="/app/repositories">Return to repositories</Link><a href="/api/v1/auth/github">Sign in again</a></main>}/><Route path="/app/*" element={<Content/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes>}
+const authorizationHelp = new Map([
+  ['app-client', 'Ask the DevShield administrator to check GitHub:AppClientId and GitHub:AppClientSecret against the same GitHub App, then restart the API. Return to Repositories and select “Link an existing installation” again.'],
+  ['login-client', 'GitHub rejected the sign-in credentials. Ask the administrator to verify the OAuth client ID and secret on the server.'],
+  ['request', 'The authorization request was incomplete, expired or already used. Start again in the same browser and keep one authorization tab open.'],
+  ['callback', 'Ask the administrator to check that the GitHub callback URL matches the DevShield HTTPS address and callback path.'],
+  ['email', 'Verify your primary email address on GitHub, then start authorization again.'],
+  ['claim-session', 'Sign in again with a workspace owner account, then restart linking from Repositories.'],
+  ['claim-account', 'Use the same GitHub account you used to sign in to DevShield. Restart linking from Repositories.'],
+  ['provider', 'DevShield could not complete the request with GitHub. Retry in a few minutes. If the problem persists, ask the administrator to check GitHub access.'],
+  ['exchange', 'GitHub did not issue an access token. Start authorization again.'],
+])
+
+function AuthorizationError() {
+  const reason = new URLSearchParams(useLocation().search).get('reason') ?? ''
+  const appClient = reason === 'app-client'
+  return <main className="auth-page" role="alert">
+    <Shield/>
+    <h1>{appClient ? 'GitHub rejected the GitHub App credentials' : 'GitHub authorization could not be completed'}</h1>
+    <p className="max-w-xl leading-relaxed">{authorizationHelp.get(reason) ?? 'Start a new authorization request. For installation access, use an account that administers the installation.'}</p>
+    <Link className="button primary" to="/app/repositories">Return to repositories</Link>
+    {!appClient && <a href="/api/v1/auth/github">Sign in again</a>}
+  </main>
+}
+
+function RoutesRoot(){return <Routes><Route path="/" element={<Landing/>}/><Route path="/docs" element={<Docs/>}/><Route path="/auth/error" element={<AuthorizationError/>}/><Route path="/app/*" element={<Content/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes>}
 export default function App(){const [client]=useState(createQueryClient);return <QueryClientProvider client={client}><BrowserRouter><RoutesRoot/></BrowserRouter></QueryClientProvider>}
