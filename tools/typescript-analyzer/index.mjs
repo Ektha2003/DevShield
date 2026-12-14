@@ -42,6 +42,7 @@ const nodes = []
 const edges = []
 const calls = []
 const limitations = new Set()
+const syntaxErrors = new Set()
 const declarations = new Map()
 
 function identity(node) {
@@ -99,7 +100,10 @@ function functionKind(name, body) {
 }
 
 for (const source of program.getSourceFiles()) {
-  if (source.parseDiagnostics.length) limitations.add('typescript-syntax-errors')
+  if (source.parseDiagnostics.length) {
+    limitations.add('typescript-syntax-errors')
+    syntaxErrors.add(source.fileName.slice(1))
+  }
   walk(source, node => {
     if (ts.isFunctionDeclaration(node) && node.name) {
       declare(node, functionKind(node.name.text, node.body), node.name.text, source)
@@ -168,4 +172,4 @@ for (const source of program.getSourceFiles()) {
   })
 }
 
-process.stdout.write(JSON.stringify({ nodes, edges, calls, limitations: [...limitations] }))
+process.stdout.write(JSON.stringify({ nodes, edges, calls, syntaxErrors: [...syntaxErrors], limitations: [...limitations] }))

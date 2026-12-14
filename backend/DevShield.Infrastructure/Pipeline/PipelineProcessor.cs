@@ -244,12 +244,34 @@ public sealed class PipelineProcessor(ApplicationDbContext database, IIntentGitH
         var regression = selectors.Length == 0 ? "Not configured" :
             status == AnalysisStatus.Cancelled || evaluation is null ? "Not verified" :
             selectors.Any(s => evaluation.Tests.GetValueOrDefault(s)?.Status == "fail") ? "Failed" :
-            selectors.All(s => evaluation.Tests.GetValueOrDefault(s)?.Status == "pass") ? "Passed" : "Not verified";
+            selectors.All(s => evaluation.Tests.GetValueOrDefault(s)?.Status == "pass") ? "Passed" :
+            selectors.Any(s => evaluation.Tests.GetValueOrDefault(s)?.Status == "untrusted") ? "Untrusted workflow" :
+            selectors.Any(s => evaluation.Tests.GetValueOrDefault(s)?.Status == "missing-artifact") ? "Missing artifact" :
+            selectors.Any(s => evaluation.Tests.GetValueOrDefault(s)?.Status == "cancelled") ? "Cancelled" :
+            selectors.Any(s => evaluation.Tests.GetValueOrDefault(s)?.Status == "pending") ? "Pending" : "Not verified";
         run.PipelineRiskLevel = (int)risk.Level;
         run.IntentVerdict = risk.Verdict(status);
         run.PipelineSummaryJson = JsonSerializer.Serialize(new PipelineSummary(risk, run.IntentVerdict,
             status == AnalysisStatus.Cancelled ? "Cancelled" : impact is null ? "Unavailable" :
-            impact.Coverage.Length == 0 ? "Complete" : "Partial", coverage, regression), PipelineQueue.Json);
+            impact.Coverage.Length == 0 ? "Complete" : "Partial", coverage, regression,
+            impact?.BaseFiles, impact?.HeadFiles, new Dictionary<string, string>
+            {
+                ["Changed files"] = work?.Complete == true ? "Complete" : "Incomplete",
+                ["IntentLock"] = run.IntentVerdict,
+                ["CodeRipple"] = impact is null ? "Unavailable" : impact.Coverage.Length > 0 ? "Partial" : "Complete",
+                ["API comparison"] = impact is null ? "Unavailable" :
+                    impact.ApiChanges.Any(change => change.Compatibility == ApiCompatibility.Unknown) ||
+                    coverage.Contains("contract-document-limit") ? "Incomplete" : $"{impact.ApiChanges.Length} changes",
+                ["Database changes"] = impact is null ? "Unavailable" :
+                    coverage.Any(reason => reason.Contains("migration") || reason.Contains("changed-source")) ?
+                        "Incomplete" : $"{impact.SchemaChanges.Length} supported operations",
+                ["Dependency traversal"] = impact is null ? "Unavailable" :
+                    impact.Graph.Truncated ? "Truncated" : $"{impact.Graph.Paths.Length} impact paths",
+                ["Consumer mappings"] = inputs.Ripple.Mappings.Length == 0 ? "Not configured" :
+                    impact is null || coverage.Any(reason => reason.Contains("consumer")) ? "Incomplete" :
+                    $"{inputs.Ripple.Mappings.Length} configured",
+                ["Regression"] = regression
+            }), PipelineQueue.Json);
         run.Status = status;
         run.PipelineProgress = 100;
         run.FinishedAtUtc = time.GetUtcNow();

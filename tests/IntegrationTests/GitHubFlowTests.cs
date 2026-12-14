@@ -173,6 +173,18 @@ public sealed class GitHubFlowTests
             Assert.Empty(await db.AnalysisFindings.ToListAsync());
         }
 
+        var historyUrl = $"{Prefix}/repositories/{repo.Id}/webhooks?workspaceId=";
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(historyUrl + Guid.NewGuid())).StatusCode);
+        const string push = """{"ref":"refs/heads/main","installation":{"id":201},"repository":{"id":301}}""";
+        using var pushed = await SendWebhookAsync(client, "push", Guid.NewGuid(), push);
+        Assert.Equal(HttpStatusCode.Accepted, pushed.StatusCode);
+        await using (var pushScope = factory.Services.CreateAsyncScope())
+            await pushScope.ServiceProvider.GetRequiredService<GitHubDeliveryJob>().DrainAsync(default);
+        var history = await client.GetFromJsonAsync<System.Text.Json.JsonElement>(historyUrl + workspace);
+        Assert.Equal(2, history.GetProperty("recent").GetArrayLength());
+        Assert.NotNull(history.GetProperty("lastSuccess").GetString());
+        Assert.DoesNotContain("eventMetadata", history.GetRawText());
+
         const string workflow = """
             {"action":"completed","installation":{"id":201},"repository":{"id":301},"workflow_run":{
             "id":450,"workflow_id":12,"run_attempt":1,"head_sha":"head-fixture","status":"completed",

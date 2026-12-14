@@ -13,6 +13,8 @@ namespace DevShield.IntegrationTests;
 public sealed class GitHubIntentSourceTests
 {
     [Theory]
+    [InlineData("GitHub Actions", "cancelled", "cancelled")]
+    [InlineData("GitHub Actions", "pending", "pending")]
     [InlineData("GitHub Actions", "failure", "fail")]
     [InlineData("GitHub Actions", "success", "pass")]
     [InlineData("Custom runners", "success", "unknown")]
@@ -46,6 +48,16 @@ public sealed class GitHubIntentSourceTests
         Assert.Equal(401, result.Tests[selector].RunId);
         Assert.Equal(2, result.Tests[selector].Attempt);
         Assert.Equal(2, provider.ScopedTokenRequests);
+        var tampered = await gateway.FetchEvidenceAsync(101, 201, "fixture/checkout", work with
+        {
+            Files = [new(".github/workflows/check.yml", null, "modified", null)]
+        }, inputs, default);
+        Assert.Equal("untrusted", tampered.Tests[selector].Status);
+        var unrelated = await gateway.FetchEvidenceAsync(101, 201, "fixture/checkout", work with
+        {
+            HeadBranch = "different"
+        }, inputs, default);
+        Assert.Equal("unknown", unrelated.Tests[selector].Status);
     }
 
     [Fact]
@@ -88,7 +100,7 @@ public sealed class GitHubIntentSourceTests
         public static readonly string Base = new('a', 40);
         public static readonly string Head = new('b', 40);
         public static readonly string MergeBase = new('c', 40);
-        public const string Recipe = "name: fixture\n";
+        public const string Recipe = "name: fixture\njobs:\n  test:\n    steps:\n      - run: dotnet test\n";
         private static readonly string Root = new('d', 40);
         private static readonly string Directory = new('e', 40);
         private static readonly string Workflows = new('f', 40);
@@ -127,7 +139,7 @@ public sealed class GitHubIntentSourceTests
                 var value when value == root + $"git/blobs/{contract}" => Reply(new { sha = contract, encoding = "base64",
                     size = yaml.Length, content = Convert.ToBase64String(Encoding.UTF8.GetBytes(yaml)) }),
                 root + "pulls/5" => Reply(new { number = 5, state = "open", draft = false, changed_files = 1,
-                    @base = new { sha = Base, @ref = "main" }, head = new { sha = Head, repo = new { id = 201 } } }),
+                    @base = new { sha = Base, @ref = "main" }, head = new { sha = Head, @ref = "feature", repo = new { id = 201 } } }),
                 var value when value == root + $"compare/{Base}...{Head}" => Reply(new
                     {
                         merge_base_commit = new { sha = MergeBase },
@@ -149,8 +161,8 @@ public sealed class GitHubIntentSourceTests
                 }),
                 root + "actions/workflows/301/runs" => Reply(new { workflow_runs = new[]
                     {
-                        new { id = 401, path = ".github/workflows/check.yml", @event = "push", status = "completed",
-                            workflow_id = 301, head_sha = Head, head_repository = new { id = 201 }, run_attempt = 2,
+                        new { id = 401, path = ".github/workflows/check.yml", @event = "push", status = conclusion == "pending" ? "in_progress" : "completed",
+                            workflow_id = 301, head_sha = Head, head_branch = "feature", conclusion, repository = new { id = 201 }, head_repository = new { id = 201 }, run_attempt = 2,
                             updated_at = DateTimeOffset.UtcNow }
                     } }),
                 root + "actions/runs/401/attempts/2/jobs" => Reply(new { jobs = new[]

@@ -51,7 +51,12 @@ public sealed partial class GitHubGateway : IRepositoryScanSource
         var files = new List<ScanSourceFile>();
         long total = 0;
         var requestedFiles = 0;
-        foreach (var entry in tree.OrderBy(item => item.Path, StringComparer.Ordinal).DistinctBy(item => item.Path))
+        var blobs = tree.Where(item => item.Type == "blob").DistinctBy(item => item.Path).ToArray();
+        var excluded = blobs.Count(item => ScanFileSelection.Excluded(item.Path, limits));
+        var eligible = blobs.Where(item => item.Mode is "100644" or "100755" &&
+            ScanFileSelection.Kind(item.Path, limits) is not null).ToArray();
+        var sensitive = 0;
+        foreach (var entry in eligible.OrderBy(item => item.Path, StringComparer.Ordinal))
         {
             if (cancellationToken.IsCancellationRequested && files.Count > 0)
             {
@@ -101,6 +106,7 @@ public sealed partial class GitHubGateway : IRepositoryScanSource
 
                 if (IsSensitiveOrGenerated(text))
                 {
+                    sensitive++;
                     continue;
                 }
 
@@ -118,7 +124,9 @@ public sealed partial class GitHubGateway : IRepositoryScanSource
             }
         }
 
-        return new SourceSnapshot(files, limitations.Order(StringComparer.Ordinal).ToArray());
+        return new SourceSnapshot(files, limitations.Order(StringComparer.Ordinal).ToArray(),
+            new FileInventory(blobs.Length, eligible.Length - sensitive, excluded + sensitive,
+                blobs.Length - excluded - eligible.Length));
     }
 
     private async Task<IReadOnlyList<GitTreeEntry>> ReadTreeAsync(string prefix, string sha, string token,
@@ -160,7 +168,7 @@ public sealed partial class GitHubGateway : IRepositoryScanSource
                         limitations.Add("tree-request-limit");
                     }
                 }
-                else if (ScanFileSelection.Kind(path, limits) is not null)
+                else if (entry.Type == "blob")
                 {
                     entries.Add(entry with { Path = path });
                     if (entries.Count >= limits.MaxFiles * 4)

@@ -54,7 +54,7 @@ test('intent wizard requires explicit suggestions and saves discovered verificat
   await page.getByLabel('GitHub Actions workflow').selectOption('34')
   await page.getByLabel('Required job').selectOption('Verify')
   await page.getByLabel('Result artifact prefix').selectOption('results')
-  await page.getByRole('button',{name:'Require job'}).click()
+  await page.getByRole('button',{name:'Approve baseline and require job'}).click()
   await next.click()
   await page.getByRole('button',{name:'Save draft'}).click()
   await expect(page).toHaveURL(new RegExp('/app/intents\\?repositoryId='+repo))

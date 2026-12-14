@@ -33,7 +33,7 @@ public static class GitHubWebhook
 
     public static WebhookNotice? Read(string eventType, byte[] bytes)
     {
-        if (eventType is not ("installation" or "installation_repositories" or "pull_request" or "workflow_run"))
+        if (eventType is not ("installation" or "installation_repositories" or "pull_request" or "workflow_run" or "push"))
         {
             return null;
         }
@@ -46,7 +46,7 @@ public static class GitHubWebhook
             throw new JsonException();
         }
 
-        var action = root.GetProperty("action").GetString() ?? "";
+        var action = eventType == "push" ? "push" : root.GetProperty("action").GetString() ?? "";
         if (action.Length > 24)
         {
             throw new JsonException();
@@ -85,6 +85,12 @@ public static class GitHubWebhook
         if (repository <= 0)
         {
             throw new JsonException();
+        }
+
+        if (eventType == "push")
+        {
+            return root.GetProperty("ref").GetString()?.StartsWith("refs/heads/", StringComparison.Ordinal) == true
+                ? new WebhookNotice(id, action, repository) : null;
         }
 
         if (eventType == "pull_request")

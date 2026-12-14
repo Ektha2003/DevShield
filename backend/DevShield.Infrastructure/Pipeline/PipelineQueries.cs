@@ -36,10 +36,18 @@ public sealed class PipelineQueries(ApplicationDbContext database, TimeProvider 
                          join pull in database.PullRequests on run.PullRequestId equals pull.Id
                          where run.Id == id && catalog.WorkspaceId == workspace && pull.WorkspaceId == workspace &&
                              pull.RepositoryId == catalog.Id
-                         select new { Run = run, catalog.FullName, pull.Number, pull.Title }).SingleOrDefaultAsync(token);
+                         select new
+                         {
+                             Run = run, catalog.FullName, pull.Number, pull.Title,
+                             Conclusion = database.GitHubCheckRuns.Where(check => check.AnalysisRunId == run.Id &&
+                                 check.WorkspaceId == workspace && check.RepositoryId == run.RepositoryId &&
+                                 check.HeadSha == run.HeadSha && check.Engine == "DevShield")
+                                 .Select(check => check.Conclusion).FirstOrDefault()
+                         }).SingleOrDefaultAsync(token);
         return row is null ? null : PipelineQueue.View(row.Run) with
         {
-            RepositoryFullName = row.FullName, PullRequestNumber = row.Number, PullRequestTitle = row.Title
+            RepositoryFullName = row.FullName, PullRequestNumber = row.Number, PullRequestTitle = row.Title,
+            CheckConclusion = row.Conclusion
         };
     }
 

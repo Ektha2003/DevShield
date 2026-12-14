@@ -28,7 +28,8 @@ public sealed record PipelineRisk(RiskLevel Level, int Confirmed, int Potential,
 public sealed record RiskEvidence(string Engine, FindingCategory Category, FindingSeverity Severity, bool Overridden);
 public sealed record PipelineInputs(string? TargetBranch, IntentInputs Intent, RippleInputs Ripple, RiskPolicy Policy);
 public sealed record PipelineSummary(PipelineRisk Risk, string IntentStatus, string ImpactStatus, string[] Coverage,
-    string RegressionStatus = "Not verified");
+    string RegressionStatus = "Not verified", Scanning.FileCoverage? BaseFiles = null,
+    Scanning.FileCoverage? HeadFiles = null, IReadOnlyDictionary<string, string>? Stages = null);
 public sealed record ReportProgress(Guid WorkspaceId, Guid RepositoryId, Guid AnalysisId, string HeadSha,
     AnalysisStatus Status, int Progress);
 
@@ -52,7 +53,7 @@ public sealed record PipelineReport(Guid Id, Guid RepositoryId, Guid PullRequest
     string? MergeBaseSha, AnalysisStatus Status, int Progress, RiskLevel? RiskLevel, PipelineSummary? Summary,
     string? CheckState, DateTimeOffset CreatedAtUtc, DateTimeOffset? FinishedAtUtc, DateTimeOffset? SupersededAtUtc,
     Guid? IntentVersionId, int PolicyVersion, string? RepositoryFullName = null, int? PullRequestNumber = null,
-    string? PullRequestTitle = null);
+    string? PullRequestTitle = null, CheckConclusion? CheckConclusion = null);
 public sealed record PullDetails(Guid Id, Guid RepositoryId, int Number, string Title, string? TargetBranch,
     string BaseSha, string HeadSha, DateTimeOffset? ClosedAtUtc, Guid? ActiveAnalysisId);
 public sealed record PipelineFinding(Guid Id, Guid AnalysisId, string Engine, string Rule, FindingCategory Category,

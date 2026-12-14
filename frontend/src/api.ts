@@ -8,7 +8,16 @@ export type ConnectRepositoryRequest = { workspaceId: string; installationId: st
 export type Summary = { total: number; queued: number; running: number; partial: number; failed: number; cancelled: number; low: number; medium: number; high: number; critical: number }
 export type Day = { day: string; total: number; high: number; critical: number; incomplete: number }
 export type Pull = { id: string; number: number; title: string; targetBranch: string | null; headSha: string }
-export type Analysis = { repositoryFullName?: string | null; pullRequestNumber?: number | null; pullRequestTitle?: string | null; id: string; repositoryId: string; pullRequestId: string; baseSha: string; headSha: string; mergeBaseSha: string | null; status: string; progress: number; riskLevel: string | null; summary: { risk: { level: string; confirmed: number; potential: number; informational: number; incomplete: number; requiredVerificationComplete: boolean; requiredVerificationPassed: boolean; reasons: { category: string; count: number; level: string; explanation: string }[] }; intentStatus: string; regressionStatus?: string; impactStatus: string; coverage: string[] } | null; checkState: string | null; createdAtUtc: string; finishedAtUtc: string | null; supersededAtUtc: string | null; intentVersionId: string | null; policyVersion: number }
+export type FileCoverage = {
+  inventory: { discovered: number; eligible: number; excluded: number; unsupported: number }
+  analysed: number | null; failed: number; unread: number
+  issues: { reason: string; path: string; line: number | null }[]
+}
+export type DeliveryReport = { lastSuccess: string | null; recent: {
+  eventType: string; createdAtUtc: string; processedAtUtc: string | null; attempts: number
+  nextAttemptAtUtc: string | null; failureCode: string | null
+}[] }
+export type Analysis = { repositoryFullName?: string | null; pullRequestNumber?: number | null; pullRequestTitle?: string | null; id: string; repositoryId: string; pullRequestId: string; baseSha: string; headSha: string; mergeBaseSha: string | null; status: string; progress: number; riskLevel: string | null; summary: { risk: { level: string; confirmed: number; potential: number; informational: number; incomplete: number; requiredVerificationComplete: boolean; requiredVerificationPassed: boolean; reasons: { category: string; count: number; level: string; explanation: string }[] }; intentStatus: string; regressionStatus?: string; impactStatus: string; coverage: string[]; baseFiles?: FileCoverage | null; headFiles?: FileCoverage | null; stages?: Record<string,string> | null } | null; checkState: string | null; checkConclusion?: string | null; createdAtUtc: string; finishedAtUtc: string | null; supersededAtUtc: string | null; intentVersionId: string | null; policyVersion: number }
 export type Finding = { id: string; analysisId: string; engine: string; rule: string; category: string; severity: string; confidence: string; path: string | null; line: number | null; summary: string; evidence: string | null; remediation: string | null; detectionStatus: string | null; baseSha: string | null; headSha: string | null; overrideId: string | null }
 export type TestSelector = { workflowId: number; workflowPath: string; recipeSha256: string; job: string; artifactName?: string | null }
 export type IntentRuleSpec = { type: string; path?: string | null; selector?: string | null; method?: string | null; test?: TestSelector | null; assertion?: string | null; expected?: unknown; severity?: string; description?: string | null }
@@ -140,6 +149,7 @@ export const api = {
   scan: (w: string, id: string) => post<Scan>('/api/v1/repositories/' + q(id) + '/scan?workspaceId=' + q(w)),
   files: (w: string, id: string, cursor?: string | null, scanId?: string | null) => get<ScanInventory<{id:string;path:string;kind:string;byteCount:number;blobSha:string}>>('/api/v1/repositories/' + q(id) + '/files?workspaceId=' + q(w) + next(cursor) + (scanId ? '&scanId=' + q(scanId) : '')),
   endpoints: (w: string, id: string, cursor?: string | null, scanId?: string | null) => get<ScanInventory<{id:string;path:string;route:string;method:string;evidenceKind:string}>>('/api/v1/repositories/' + q(id) + '/endpoints?workspaceId=' + q(w) + next(cursor) + (scanId ? '&scanId=' + q(scanId) : '')),
+  webhooks: (w: string, id: string) => get<DeliveryReport>('/api/v1/repositories/' + q(id) + '/webhooks?workspaceId=' + q(w)),
   syncPulls: (w: string, id: string) => post<void>('/api/v1/repositories/' + q(id) + '/pull-requests/sync?workspaceId=' + q(w)),
   pulls,
   pullDetail: (w: string, id: string) => get<Pull & {baseSha:string;closedAtUtc:string|null;activeAnalysisId:string|null}>('/api/v1/pull-requests/' + q(id) + '?workspaceId=' + q(w)),

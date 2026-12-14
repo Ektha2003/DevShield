@@ -17,11 +17,11 @@ public static class ScanFileSelection
         !SafePath(path) || path.Split('/').Any(part => Ignored.Contains(part) ||
             limits.ExcludedDirectories.Contains(part, StringComparer.OrdinalIgnoreCase));
 
-    public static string? Kind(string path, ScanLimits limits)
+    public static bool Excluded(string path, ScanLimits limits)
     {
         if (!SafePath(path) || ExcludedDirectory(path, limits))
         {
-            return null;
+            return true;
         }
 
         var name = path.Split('/')[^1].ToLowerInvariant();
@@ -31,9 +31,16 @@ public static class ScanFileSelection
             name.Contains(".g.", StringComparison.Ordinal) || name.EndsWith(".g.i.cs", StringComparison.Ordinal) ||
             name.EndsWith(".min.js", StringComparison.Ordinal))
         {
-            return null;
+            return true;
         }
 
+        return false;
+    }
+
+    public static string? Kind(string path, ScanLimits limits)
+    {
+        if (Excluded(path, limits)) return null;
+        var name = path.Split('/')[^1].ToLowerInvariant();
         return name switch
         {
             "package.json" => "PackageManifest",

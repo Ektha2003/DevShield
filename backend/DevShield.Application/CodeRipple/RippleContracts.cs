@@ -32,7 +32,7 @@ public sealed record RippleEdge(string SourceId, string TargetId, string Kind, F
 public sealed record ImpactPath(string RootId, string NodeId, int Distance, FindingConfidence Confidence, RippleEdge[] Steps);
 public sealed record RippleGraph(RippleNode[] Nodes, RippleEdge[] Edges, ImpactPath[] Paths, bool Truncated);
 public sealed record RippleResult(SourceChange[] Changes, ApiChange[] ApiChanges, SchemaChange[] SchemaChanges,
-    RippleGraph Graph, string[] Coverage);
+    RippleGraph Graph, string[] Coverage, Scanning.FileCoverage? BaseFiles = null, Scanning.FileCoverage? HeadFiles = null);
 public sealed record RippleRunView(Guid Id, Guid RepositoryId, Guid PullRequestId, AnalysisStatus Status,
     string BaseSha, string HeadSha, string? MergeBaseSha, DateTimeOffset? SupersededAtUtc);
 public sealed record RippleSummary(RippleRunView Run, SourceChange[] Changes, string[] Coverage,

@@ -112,6 +112,8 @@ public sealed partial class GitHubGateway : IIntentDiscovery
             throw new IntentValidationException("Choose an active repository workflow.");
         var recipe = await reader.ReadAsync(sha, workflow.Path, token);
         if (recipe.Text is null) throw new IntentValidationException("Workflow is unavailable at the selected base.");
+        if (!DevShield.Analysis.IntentLock.RecipeTrust.Supported(recipe.Text))
+            throw new IntentValidationException("Use an inline workflow with external actions pinned to full commit SHAs. Local actions and YAML aliases are unsupported.");
         return (workflow, RecipeHash(recipe.Text));
     }
 

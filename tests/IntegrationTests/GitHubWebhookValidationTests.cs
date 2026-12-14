@@ -26,6 +26,9 @@ public sealed class GitHubWebhookValidationTests
     [Fact]
     public void RecognizesSupportedEventsAndIgnoresUnrelatedActions()
     {
+        const string pushed = """{"ref":"refs/heads/main","installation":{"id":12},"repository":{"id":34}}""";
+        Assert.Equal(34, GitHubWebhook.Read("push", Encoding.UTF8.GetBytes(pushed))?.RepositoryId);
+        Assert.Null(GitHubWebhook.Read("push", Encoding.UTF8.GetBytes(pushed.Replace("heads", "tags"))));
         const string opened = """{"action":"opened","number":7,"installation":{"id":12},"repository":{"id":34}}""";
         const string unsupportedAction = """{"action":"labeled","number":7,"installation":{"id":12},"repository":{"id":34}}""";
         var parsed = GitHubWebhook.Read("pull_request", Encoding.UTF8.GetBytes(opened));

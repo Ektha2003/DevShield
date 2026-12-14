@@ -91,13 +91,15 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
             item.ClosedAtUtc == null, token);
         var report = PipelineQueue.View(run);
         var risk = report.Summary?.Risk;
-        var running = run.Status == AnalysisStatus.Running && !ambiguous;
+        var waiting = run.Status == AnalysisStatus.Partial && report.Summary?.RegressionStatus == "Pending" && risk?.HasRequiredViolation == false;
+        var running = (run.Status == AnalysisStatus.Running || waiting) && !ambiguous;
         var conclusion = running ? null : ambiguous ? "failure" : Conclusion(run.Status, risk);
         var annotations = conclusion is "failure" && !ambiguous
             ? await AnnotationsAsync(run, token) : [];
         var reportUrl = ambiguous ? origin.AbsoluteUri :
             new Uri(origin, $"/app/analyses/{run.Id}?workspaceId={run.WorkspaceId}").AbsoluteUri;
         var summary = ambiguous ? "Multiple open pull requests share this commit. Required verification needs a separate head per pull request." :
+            waiting ? "Waiting for the approved GitHub Actions workflow at this head commit." :
             running ? "DevShield is evaluating the approved intent, change impact, and required regression evidence." :
             risk is null ? $"Analysis {run.Status}. Required verification is incomplete." :
             $"Analysis {run.Status}. IntentLock {(risk.HasRequiredViolation ? "violations found" : risk.Verdict(run.Status))}. Risk {risk.Level}. Confirmed violations {risk.Confirmed}. Potential impacts {risk.Potential}. " +
@@ -143,12 +145,13 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
             $"- {item.Engine} · {item.Severity} · {item.Category} · {item.Count}"));
     }
 
-    private static string Conclusion(AnalysisStatus status, PipelineRisk? risk) => status switch
+    private string Conclusion(AnalysisStatus status, PipelineRisk? risk) => status switch
     {
         AnalysisStatus.Cancelled => "cancelled",
         AnalysisStatus.Failed => "failure",
         _ when risk?.RequiredVerificationPassed != true => "failure",
-        _ when status == AnalysisStatus.Partial || risk.Confirmed + risk.Potential + risk.Informational > 0 => "neutral",
+        _ when status == AnalysisStatus.Partial || risk.Incomplete > 0 =>
+            configuration.GetValue<bool>("Checks:FailOnIncompleteImpact") ? "failure" : "neutral",
         _ => "success"
     };
 

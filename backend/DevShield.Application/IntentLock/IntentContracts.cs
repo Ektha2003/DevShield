@@ -34,7 +34,7 @@ public sealed record PinnedOverride(Guid Id, string RuleId, string? Path);
 public sealed record IntentInputs(Guid? IntentVersionId, int PolicyVersion, bool BranchMismatch, IntentDefinition? Intent,
     PolicyRule[] Rules, PinnedOverride[] Overrides);
 public sealed record IntentWork(string MergeBaseSha, string TargetBaseSha, string HeadSha,
-    IReadOnlyList<ChangedPath> Files, bool Complete, string? Limitation, bool RevisionUnavailable = false);
+    IReadOnlyList<ChangedPath> Files, bool Complete, string? Limitation, bool RevisionUnavailable = false, string? HeadBranch = null);
 public sealed record ChangedPath(string Path, string? PreviousPath, string Status, string? Patch);
 public enum ArtifactState { Present, Missing, Unavailable }
 public sealed record RuleArtifact(ArtifactState State, string? Text = null);

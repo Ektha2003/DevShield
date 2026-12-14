@@ -38,7 +38,7 @@ public static class ProjectIndexer
             }
             catch (Exception error) when (error is XmlException or RegexMatchTimeoutException)
             {
-                graph.Limitations.Add("invalid-project-metadata");
+                graph.Issue("invalid-project-metadata", file.Path, fatal: true);
             }
         }
     }

@@ -61,6 +61,7 @@ internal static class GitHubIntegrationRoutes
             .Produces<GitHubRepositoryInfo[]>().ProducesProblem(StatusCodes.Status404NotFound);
 
         var repos = api.MapGroup("/repositories").RequireAuthorization().RequireRateLimiting("github-management");
+        repos.MapGet("/{id:guid}/webhooks", DeliveryHistory).Produces<DeliveryReport>().ProducesProblem(404);
         repos.MapPost("/{id:guid}/pull-requests/sync", SyncOpenPulls).Produces(204).ProducesProblem(403).ProducesProblem(404);
         repos.MapPost("", Connect).Produces<RepositorySummary>().ProducesProblem(400).ProducesProblem(403).ProducesProblem(409).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesValidationProblem();
@@ -189,6 +190,28 @@ internal static class GitHubIntegrationRoutes
         }
 
         return Results.Ok(await catalog.ListAsync(user, workspaceId, cursor, size, cancellationToken));
+    }
+
+    internal sealed record DeliveryRow(string EventType, DateTimeOffset CreatedAtUtc, DateTimeOffset? ProcessedAtUtc,
+        int Attempts, DateTimeOffset? NextAttemptAtUtc, string? FailureCode);
+    internal sealed record DeliveryReport(DateTimeOffset? LastSuccess, DeliveryRow[] Recent);
+
+    private static async Task<IResult> DeliveryHistory(Guid id, Guid workspaceId, HttpContext context,
+        IRepositoryCatalogService catalog, ApplicationDbContext database, CancellationToken cancellationToken)
+    {
+        if (!ApiFoundation.TryGetUserId(context.User, out var user)) return Results.Unauthorized();
+        if (await catalog.FindAsync(user, workspaceId, id, cancellationToken) is null)
+            return Results.Problem(statusCode: 404);
+
+        var deliveries = database.WebhookDeliveries.AsNoTracking().Where(item =>
+            item.WorkspaceId == workspaceId && item.RepositoryId == id &&
+            (item.EventType == "workflow_run" || item.EventType == "push" || item.EventType == "pull_request"));
+        var last = await deliveries.Where(item => item.FailureCode == null)
+            .MaxAsync(item => item.ProcessedAtUtc, cancellationToken);
+        var recent = await deliveries.OrderByDescending(item => item.CreatedAtUtc).Take(10)
+            .Select(item => new DeliveryRow(item.EventType, item.CreatedAtUtc, item.ProcessedAtUtc,
+                item.Attempts, item.NextAttemptAtUtc, item.FailureCode)).ToArrayAsync(cancellationToken);
+        return Results.Ok(new DeliveryReport(last, recent));
     }
 
     private static async Task<IResult> GetRepository(Guid id, Guid workspaceId, HttpContext context,

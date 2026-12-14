@@ -100,6 +100,7 @@ public sealed class UnifiedPipelineTests
         Assert.True(run.Summary!.Risk.RequiredVerificationComplete);
         Assert.False(run.Summary.Risk.RequiredVerificationPassed);
         Assert.Equal("Passed", run.Summary.RegressionStatus);
+        Assert.Equal(CheckConclusion.Failure, run.CheckConclusion);
         Assert.Equal(1, fixture.Remote.Compared);
         Assert.Equal(2, fixture.Remote.Checks.Count);
         Assert.Equal("in_progress", fixture.Remote.Checks.First().Status);
@@ -194,6 +195,27 @@ public sealed class UnifiedPipelineTests
         Assert.Equal("Published", (await Result(scope, fixture, queued.Id))!.CheckState);
         Assert.Contains("Required verification incomplete", fixture.Remote.Checks.Last().Summary);
         Assert.Equal("failure", fixture.Remote.Checks.Last().Conclusion);
+    }
+
+    [PostgreSqlFact]
+    public async Task PendingWorkflowKeepsCheckOpenAndCachedCoverageRetainsReasons()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var scope = fixture.CreateScope();
+        await scope.Database.RepositoryScans.ExecuteUpdateAsync(update => update
+            .SetProperty(s => s.Status, ScanStatus.Partial)
+            .SetProperty(s => s.CoverageJson, """{"limitations":["csharp-unresolved-invocations"]}"""));
+        fixture.Remote.WithinScope = true;
+        fixture.Remote.Proof = new TestProof("pending", "Workflow running.", 18, 1);
+        var initial = (await Request(fixture, scope))!;
+        await scope.Processor.ProcessAsync(initial.Id, default);
+        var report = (await Result(scope, fixture, initial.Id))!;
+        Assert.Equal("Pending", report.Summary!.RegressionStatus);
+        Assert.Equal("in_progress", fixture.Remote.Checks.Last().Status);
+        Assert.Null(fixture.Remote.Checks.Last().Conclusion);
+        Assert.Contains("Base:csharp-unresolved-invocations", report.Summary.Coverage);
+        Assert.Contains("Head:csharp-unresolved-invocations", report.Summary.Coverage);
+        Assert.DoesNotContain("Head-graph-partial", report.Summary.Coverage);
     }
 
     [PostgreSqlFact]
@@ -333,6 +355,7 @@ public sealed class UnifiedPipelineTests
         IIntentGitHubSource, ICodeRippleSource, IRepositoryScanSource, IIntentDiscovery
     {
         private int compared;
+        public bool WithinScope { get; set; }
         public int Compared => compared;
         public string CurrentHead { get; set; } = Head;
         public ConcurrentQueue<PipelineCheck> Checks { get; } = new();
@@ -361,7 +384,7 @@ public sealed class UnifiedPipelineTests
             }
 
             return new IntentWork(targetBase, targetBase, head,
-                [new ChangedPath("openapi.json", null, "modified", "@@ -1 +3 @@\n-old\n+new")],
+                [new ChangedPath(WithinScope ? "Web/details.md" : "openapi.json", null, "modified", "@@ -1 +3 @@\n-old\n+new")],
                 !Partial && head == CurrentHead, head != CurrentHead ? "The pull request changed after this run was queued." :
                     Partial ? "Partial fixture snapshot." : null, RevisionUnavailable: head != CurrentHead);
         }

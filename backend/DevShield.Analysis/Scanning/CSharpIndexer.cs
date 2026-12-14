@@ -7,7 +7,15 @@ namespace DevShield.Analysis.Scanning;
 
 public sealed class CSharpIndexer
 {
-    private static readonly MetadataReference Core = MetadataReference.CreateFromFile(typeof(object).Assembly.Location);
+    // Never resolve assemblies from the target checkout or run MSBuild.
+    private static readonly MetadataReference[] Framework = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? "")
+        .Split(Path.PathSeparator).Where(path => Path.GetFileNameWithoutExtension(path) is
+            "System.Private.CoreLib" or "System.Runtime" or "System.Collections" or "System.Linq" or
+            "Microsoft.AspNetCore" or "Microsoft.AspNetCore.Mvc" or "Microsoft.AspNetCore.Mvc.Core" or
+            "Microsoft.AspNetCore.Routing" or "Microsoft.AspNetCore.Routing.Abstractions" or
+            "Microsoft.AspNetCore.Http.Abstractions" or "Microsoft.AspNetCore.Hosting.Abstractions" or
+            "Microsoft.Extensions.Hosting.Abstractions" or "Microsoft.Extensions.DependencyInjection.Abstractions")
+        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
     private static readonly HashSet<string> MigrationOperations = new(StringComparer.Ordinal)
     {
         "CreateTable", "DropTable", "RenameTable", "AddColumn", "DropColumn", "RenameColumn",
@@ -22,7 +30,16 @@ public sealed class CSharpIndexer
         {
             var trees = group.Select(file => CSharpSyntaxTree.ParseText(file.Text!,
                 CSharpParseOptions.Default.WithKind(SourceCodeKind.Regular), file.Path, cancellationToken: token)).ToArray();
-            var compilation = CSharpCompilation.Create("DevShieldSourceIndex", trees, [Core],
+            var project = files.FirstOrDefault(file => file.Path == group.Key)?.Text;
+            IEnumerable<SyntaxTree> inputs = trees;
+            if (project?.Contains("<ImplicitUsings>enable</ImplicitUsings>", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                var globals = "global using System; global using System.Collections.Generic; global using System.Linq;";
+                if (project.Contains("Microsoft.NET.Sdk.Web", StringComparison.Ordinal))
+                    globals += " global using Microsoft.AspNetCore.Builder; global using Microsoft.Extensions.DependencyInjection;";
+                inputs = inputs.Append(CSharpSyntaxTree.ParseText(globals, cancellationToken: token));
+            }
+            var compilation = CSharpCompilation.Create("DevShieldSourceIndex", inputs, Framework,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
             var models = trees.Select(tree => (Tree: tree, Model: compilation.GetSemanticModel(tree),
                 Root: tree.GetRoot(token))).ToArray();
@@ -31,7 +48,7 @@ public sealed class CSharpIndexer
             {
                 if (tree.GetDiagnostics(token).Any(item => item.Severity == DiagnosticSeverity.Error))
                 {
-                    graph.Limitations.Add("csharp-syntax-errors");
+                    graph.Issue("csharp-syntax-errors", tree.FilePath, fatal: true);
                 }
 
                 foreach (var node in root.DescendantNodes())
@@ -90,7 +107,7 @@ public sealed class CSharpIndexer
                             Link(node, target, "Calls", declarations, graph);
                             if (target is null)
                             {
-                                graph.Limitations.Add("csharp-unresolved-invocations");
+                                graph.Issue("csharp-unresolved-invocations", node.SyntaxTree.FilePath, Line(node));
                             }
 
                             IndexMigration(invocation, declarations, graph);

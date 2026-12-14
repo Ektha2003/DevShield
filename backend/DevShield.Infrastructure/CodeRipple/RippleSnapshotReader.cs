@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DevShield.Infrastructure.CodeRipple;
 
 internal sealed record RippleSnapshot(RippleNode[] Nodes, RippleEdge[] Edges, string[] ContractPaths,
-    SourceSnapshot? Source, bool Partial)
+    SourceSnapshot? Source, bool Partial, FileCoverage? Details = null)
 {
     public static RippleSnapshot Empty { get; } = new([], [], [], null, true);
 }
@@ -21,18 +21,24 @@ public sealed class RippleSnapshotReader(ApplicationDbContext database, ICodeRip
         string commit, string side, ISet<string> coverage, CancellationToken token)
     {
         var cached = await database.RepositoryScans.AsNoTracking().Where(item => item.WorkspaceId == workspace &&
-            item.RepositoryId == repository && item.CommitSha == commit &&
+            item.RepositoryId == repository && item.CommitSha == commit && !item.AnalyzerVersion.StartsWith("index-v2") &&
             (item.Status == ScanStatus.Completed || item.Status == ScanStatus.Partial))
             .OrderBy(item => item.Status == ScanStatus.Completed ? 0 : 1).ThenByDescending(item => item.CreatedAtUtc)
             .ThenByDescending(item => item.Id).FirstOrDefaultAsync(token);
         if (cached is not null)
         {
             var snapshot = await ReadStoredAsync(cached, side, 15_000, 50_000, token);
+            var report = cached.CoverageJson is null ? null :
+                System.Text.Json.JsonSerializer.Deserialize<StoredCoverage>(cached.CoverageJson,
+                    System.Text.Json.JsonSerializerOptions.Web);
             if (snapshot.Partial)
             {
-                coverage.Add($"{side}-graph-partial");
+                if (report?.Limitations is { Length: > 0 } reasons)
+                    coverage.UnionWith(reasons.Select(item => $"{side}:{item}"));
+                else
+                    coverage.Add($"{side}-graph-partial");
             }
-            return snapshot;
+            return snapshot with { Details = report?.Details };
         }
 
         try
@@ -50,11 +56,10 @@ public sealed class RippleSnapshotReader(ApplicationDbContext database, ICodeRip
             var partial = graph.Limitations.Count > 0;
             if (partial)
             {
-                coverage.Add($"{side}-graph-partial");
                 coverage.UnionWith(graph.Limitations.Select(item => $"{side}:{item}"));
             }
 
-            return new RippleSnapshot(nodes, edges, graph.Contracts.Select(contract => contract.Path).ToArray(), files, partial);
+            return new RippleSnapshot(nodes, edges, graph.Contracts.Select(contract => contract.Path).ToArray(), files, partial, graph.Coverage(files));
         }
         catch (GitHubUnavailableException)
         {
@@ -62,6 +67,8 @@ public sealed class RippleSnapshotReader(ApplicationDbContext database, ICodeRip
             return RippleSnapshot.Empty;
         }
     }
+
+    private sealed record StoredCoverage(string[]? Limitations, FileCoverage? Details);
 
     internal async Task<RippleSnapshot?> ReadConsumerAsync(Guid workspace, RippleMapping mapping, CancellationToken token)
     {

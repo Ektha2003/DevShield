@@ -4,7 +4,7 @@ namespace DevShield.Analysis.Scanning;
 
 public sealed class RepositoryGraphIndexer(TypeScriptIndexer typeScript)
 {
-    public const string Version = "index-v2";
+    public const string Version = "index-v3";
 
     public static ScanGraphBuilder Inventory(SourceSnapshot snapshot, string repository, ScanLimits limits)
     {

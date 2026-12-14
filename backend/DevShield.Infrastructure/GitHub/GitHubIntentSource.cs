@@ -45,7 +45,7 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
         var complete = current.ChangedFiles is >= 0 and <= 300 && files.Length == current.ChangedFiles &&
             files.Select(item => item.Path).Distinct(StringComparer.Ordinal).Count() == files.Length;
         return new IntentWork(compare.MergeBase.Sha, targetBase, head, files, complete,
-            complete ? null : "GitHub's pinned comparison supplied a capped or unsupported file inventory.");
+            complete ? null : "GitHub's pinned comparison supplied a capped or unsupported file inventory.", HeadBranch: current.Head.Ref);
     }
 
     public async Task<IntentEvaluation> FetchEvidenceAsync(long installationId, long repositoryId, string fullName,
@@ -102,7 +102,12 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
         var head = await reads.ReadAsync(work.HeadSha, path, cancellationToken);
         if (baseline.Text is null || head.Text is null || !MatchesRecipe(expected, baseline) || !MatchesRecipe(expected, head))
         {
-            return new TestProof("unknown", "The configured workflow recipe hash could not be verified at both revisions.");
+            return new TestProof(baseline.Text is null || head.Text is null ? "unknown" : "untrusted",
+                "The configured workflow recipe hash could not be verified at both revisions.");
+        }
+        if (!RecipeTrust.Supported(baseline.Text) || RecipeTrust.ChangesVerification(work))
+        {
+            return new TestProof("untrusted", "Unsupported workflow references, incomplete change list or changes to verification files. Review separately against the trusted base.");
         }
 
         var ready = new List<IntentWorkflowRun>();
@@ -114,6 +119,8 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
             var result = await ReadAsync<IntentWorkflowPage>(response, cancellationToken);
             ready.AddRange(result.WorkflowRuns.Where(item => item.WorkflowId == selector.WorkflowId &&
                 item.HeadSha == work.HeadSha && item.HeadRepository?.Id == repositoryId &&
+                item.Repository?.Id == repositoryId && !string.IsNullOrEmpty(work.HeadBranch) &&
+                item.HeadBranch == work.HeadBranch &&
                 item.Event is "push" or "workflow_dispatch" && (item.Path == path ||
                     item.Path.StartsWith(path + "@", StringComparison.Ordinal))));
             if (!HasNextPage(response))
@@ -127,8 +134,12 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
             }
         }
 
-        var run = ready.OrderByDescending(item => item.UpdatedAt).ThenByDescending(item => item.Id).FirstOrDefault();
-        if (run is null || run.Status != "completed" || run.Attempt <= 0)
+        var run = ready.OrderByDescending(item => item.Id).FirstOrDefault();
+        if (run is { Status: "queued" or "requested" or "waiting" or "in_progress" or "pending" })
+            return new TestProof("pending", "Waiting for GitHub Actions to complete.", run.Id, run.Attempt);
+        if (run?.Conclusion == "cancelled")
+            return new TestProof("cancelled", "The workflow was cancelled.", run.Id, run.Attempt);
+        if (run is null || run.Status != "completed" || run.Attempt <= 0 || run.Conclusion is not ("failure" or "success"))
         {
             return new TestProof("unknown", "No completed eligible workflow run matches the pinned head.", run?.Id, run?.Attempt);
         }
@@ -160,6 +171,8 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
                 run.Id, run.Attempt);
         }
 
+        if (match.Conclusion == "success" && run.Conclusion != "success")
+            return new TestProof("unknown", "The selected job passed but the workflow did not succeed.", run.Id, run.Attempt);
         var proof = new TestProof(match.Conclusion switch { "success" => "pass", "failure" => "fail", _ => "unknown" },
             $"GitHub reports the selected job's conclusion as {KnownConclusion(match.Conclusion)}.",
             run.Id, run.Attempt, match.Id);
@@ -175,7 +188,7 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
         {
             return proof.Status == "fail"
                 ? proof with { Reason = "The trusted job failed. Its configured artifact did not validate." }
-                : proof with { Status = "unknown", Reason = "The configured result artifact did not validate." };
+                : proof with { Status = "missing-artifact", Reason = "The required artifact is missing, invalid or inconsistent." };
         }
 
         return proof with { Artifact = artifact };
@@ -311,7 +324,8 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
     private sealed record ChangedFile(string Filename, string Status,
         [property: JsonPropertyName("previous_filename")] string? PreviousFilename, string? Patch);
     private sealed record IntentWorkflowPage([property: JsonPropertyName("workflow_runs")] IntentWorkflowRun[] WorkflowRuns);
-    private sealed record IntentWorkflowRun(long Id, string Path, string Event, string Status,
+    private sealed record IntentWorkflowRun(long Id, string Path, string Event, string Status, string? Conclusion,
+        Account? Repository, [property: JsonPropertyName("head_branch")] string HeadBranch,
         [property: JsonPropertyName("workflow_id")] long WorkflowId,
         [property: JsonPropertyName("head_sha")] string HeadSha,
         [property: JsonPropertyName("head_repository")] Account? HeadRepository,

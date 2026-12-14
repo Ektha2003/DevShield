@@ -15,6 +15,25 @@ public sealed class ScanGraphBuilder(ScanLimits limits)
     public readonly List<IndexedContract> Contracts = [];
     public readonly HashSet<string> Limitations = new(StringComparer.Ordinal);
 
+    private readonly HashSet<string> failed = new(StringComparer.Ordinal);
+    private readonly List<ScanIssue> issues = [];
+
+    public void Issue(string reason, string path, int? line = null, bool fatal = false)
+    {
+        Limitations.Add(reason);
+        if (fatal) failed.Add(path);
+        var issue = new ScanIssue(reason, path, line);
+        if (issues.Count < 100 && !issues.Contains(issue)) issues.Add(issue);
+    }
+
+    public FileCoverage? Coverage(SourceSnapshot source)
+    {
+        if (source.Inventory is not { } inventory) return null;
+        var read = source.Files.Count(file => file.Text is not null);
+        return new FileCoverage(inventory, Limitations.Contains("scan-time-limit") ? null : read - failed.Count,
+            failed.Count, inventory.Eligible - read, issues.ToArray());
+    }
+
     public void Node(IndexedNode node)
     {
         if (Nodes.Count >= limits.MaxNodes)

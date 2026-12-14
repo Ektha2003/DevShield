@@ -22,7 +22,11 @@ public sealed record PinnedRepository(long Id, string Owner, string Name, string
 }
 
 public sealed record ScanSourceFile(string Path, string BlobSha, int Size, string Kind, string? Text);
-public sealed record SourceSnapshot(IReadOnlyList<ScanSourceFile> Files, IReadOnlyList<string> Limitations);
+public sealed record FileInventory(int Discovered, int Eligible, int Excluded, int Unsupported);
+public sealed record ScanIssue(string Reason, string Path, int? Line);
+public sealed record FileCoverage(FileInventory Inventory, int? Analysed, int Failed, int Unread, ScanIssue[] Issues);
+public sealed record SourceSnapshot(IReadOnlyList<ScanSourceFile> Files, IReadOnlyList<string> Limitations,
+    FileInventory? Inventory = null);
 
 public interface IRepositoryScanSource
 {

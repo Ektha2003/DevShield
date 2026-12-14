@@ -259,7 +259,7 @@ public sealed class RepositoryScanner(ApplicationDbContext database, IRepository
         current.LeaseUntilUtc = null;
         current.RetryAtUtc = null;
         current.CoverageJson = Coverage(graph.Limitations, snapshot.Files.Count(file => file.Text is not null),
-            graph.Nodes.Count, graph.Edges.Count);
+            graph.Nodes.Count, graph.Edges.Count, graph.Coverage(snapshot));
         await database.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
         await NotifyAsync(scan, 100, current.Status, token);
@@ -321,8 +321,8 @@ public sealed class RepositoryScanner(ApplicationDbContext database, IRepository
             install.WorkspaceId == workspace && install.SuspendedAtUtc == null
          select new ProviderBinding(install.GitHubInstallationId, repo.GitHubRepositoryId)).SingleOrDefaultAsync(token);
 
-    private static string Coverage(IEnumerable<string> limitations, int files, int nodes, int edges) =>
-        JsonSerializer.Serialize(new { limitations = limitations.Order(StringComparer.Ordinal), files, nodes, edges }, Json);
+    private static string Coverage(IEnumerable<string> limitations, int files, int nodes, int edges, FileCoverage? details = null) =>
+        JsonSerializer.Serialize(new { limitations = limitations.Order(StringComparer.Ordinal), files, nodes, edges, details }, Json);
 
     private sealed record ProviderBinding(long InstallationId, long RepositoryId);
 }

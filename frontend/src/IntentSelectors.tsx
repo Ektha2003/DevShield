@@ -105,7 +105,7 @@ export function TrustedTests({workspace,repo,fullName,branch,workflows,value,onC
   const tests = lines(value)
   return <section className="iw-group">
     <h3>Required trusted tests <small>{tests.length?'Not verified':'Not configured'}</small></h3>
-    <p>Only approved jobs verified against the pull request commit count. Review the workflow before requiring it.</p>
+    <p>Only approved jobs verified against the pull request commit count. Review the baseline, pinned actions and commands before approval. Changes to verification files need separate review.</p>
     {workflows.length ? <label>GitHub Actions workflow<select value={id} onChange={e=>{setId(Number(e.target.value));setJob('');setArtifact('')}}>
       <option value={0}>Choose a workflow</option>{workflows.map(w=><option key={w.id} disabled={w.state!=='active'} value={w.id}>{w.name} · #{w.id} · {w.path} · {w.state}</option>)}</select></label>
       : <p>No workflows available. Configure GitHub Actions and grant the app Actions read access to discover jobs.</p>}
@@ -118,7 +118,7 @@ export function TrustedTests({workspace,repo,fullName,branch,workflows,value,onC
         <div className="iw-grid"><label>Required job<select value={job} onChange={e=>setJob(e.target.value)}><option value="">Choose a job</option>{data.jobs.map(j=><option key={j}>{j}</option>)}</select></label>
         <label>Result artifact prefix<select value={artifact} onChange={e=>setArtifact(e.target.value)}><option value="">No artifact required</option>{data.artifactPrefixes.map(a=><option key={a}>{a}</option>)}</select></label></div>
         {!data.jobs.length && <label>Exact job name from the reviewed workflow<input value={job} onChange={e=>setJob(e.target.value)}/></label>}
-        <button type="button" className="button outline" disabled={!job.trim()||job.includes('|')||tests.includes(entry)} onClick={()=>onChange([...tests,entry].join('\n'))}>Require job</button>
+        <button type="button" className="button outline" disabled={!job.trim()||job.includes('|')||tests.includes(entry)} onClick={()=>onChange([...tests,entry].join('\n'))}>Approve baseline and require job</button>
         <details><summary>Recipe SHA-256</summary><code>{data.recipeSha256}</code></details>
       </>)}
     {tests.map((test,i)=>{const fields=test.split('|');return <div className="iw-choice" key={i}><code>{fields[3]} · {fields[1]} {fields[4]}</code>

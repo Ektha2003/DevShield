@@ -26,7 +26,7 @@ public sealed class OpenApiIndexer
             var operations = format == "JSON" ? ReadJson(text) : ReadYaml(text, cancellationToken);
             if (operations is null)
             {
-                graph.Limitations.Add("unsupported-openapi");
+                graph.Issue("unsupported-openapi", file.Path, fatal: true);
                 return;
             }
 
@@ -50,7 +50,7 @@ public sealed class OpenApiIndexer
         }
         catch (Exception exception) when (exception is JsonException or YamlException or InvalidOperationException or ArgumentException)
         {
-            graph.Limitations.Add("invalid-openapi");
+            graph.Issue("invalid-openapi", file.Path, fatal: true);
         }
     }
 

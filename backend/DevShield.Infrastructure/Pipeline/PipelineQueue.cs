@@ -121,11 +121,11 @@ public sealed class PipelineQueue(ApplicationDbContext database, IRepositoryCata
             .Where(item => item.Spec.Test is not null).Select(item => item.Spec.Test!.WorkflowId).Distinct().ToArray();
         var observations = await database.Set<WorkflowRunObservation>().AsNoTracking().Where(item =>
             item.WorkspaceId == pull.WorkspaceId && item.RepositoryId == pull.RepositoryId && item.HeadSha == pull.HeadSha &&
-            item.Status == "completed" && workflows.Contains(item.WorkflowId))
+            workflows.Contains(item.WorkflowId))
             .OrderByDescending(item => item.ProviderUpdatedAtUtc).ThenBy(item => item.Id).Take(50)
-            .Select(item => new { item.ProviderRunId, item.Attempt, item.Conclusion, item.ProviderUpdatedAtUtc })
+            .Select(item => new { item.ProviderRunId, item.Attempt, item.Status, item.Conclusion, item.ProviderUpdatedAtUtc })
             .ToListAsync(token);
-        var key = AnalysisInputFingerprint.Compute([Version, pull.BaseSha, pull.HeadSha, json,
+        var key = AnalysisInputFingerprint.Compute([Version, "coverage-v3", pull.BaseSha, pull.HeadSha, json,
             JsonSerializer.Serialize(observations, Json)]);
 
         var active = await database.AnalysisRuns.Where(run => run.WorkspaceId == pull.WorkspaceId &&

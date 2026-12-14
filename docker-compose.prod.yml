@@ -1,0 +1,92 @@
+name: devshield-production
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: devshield
+      POSTGRES_USER: devshield
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devshield -d devshield"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: devshield-api:production
+    command: ["migrate"]
+    environment: &database
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      ConnectionStrings__DevShield: "Host=db;Database=devshield;Username=devshield;Timeout=3"
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    restart: unless-stopped
+    image: devshield-api:production
+    environment:
+      <<: *database
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__ApplyMigrationsOnStartup: "false"
+      ForwardedHeaders__KnownProxies__0: "172.29.215.3"
+      AllowedHosts: ${DEVSHIELD_DOMAIN:?Set DEVSHIELD_DOMAIN}
+      Checks__FailOnIncompleteImpact: ${Checks__FailOnIncompleteImpact:-false}
+      Auth__SigningKey: ${Auth__SigningKey:?Set Auth__SigningKey}
+      GitHub__PublicOrigin: https://${DEVSHIELD_DOMAIN:?Set DEVSHIELD_DOMAIN}
+      GitHub__AppClientId: ${GitHub__AppClientId:?Set GitHub__AppClientId}
+      GitHub__AppClientSecret: ${GitHub__AppClientSecret:?Set GitHub__AppClientSecret}
+      PublicAppUrl: https://${DEVSHIELD_DOMAIN:?Set DEVSHIELD_DOMAIN}
+      GitHub__AppId: ${GitHub__AppId:?Set GitHub__AppId}
+      GitHub__AppSlug: ${GitHub__AppSlug:?Set GitHub__AppSlug}
+      GitHub__ClientId: ${GitHub__ClientId:?Set GitHub__ClientId}
+      GitHub__ClientSecret: ${GitHub__ClientSecret:?Set GitHub__ClientSecret}
+      GitHub__PrivateKeyPath: /run/secrets/github.pem
+      GitHub__WebhookSecret: ${GitHub__WebhookSecret:?Set GitHub__WebhookSecret}
+      Checks__Enabled: ${Checks__Enabled:-true}
+      Risk__ConfirmedFloor: ${Risk__ConfirmedFloor:-Medium}
+      Risk__PotentialCeiling: ${Risk__PotentialCeiling:-High}
+      Risk__IncompleteFloor: ${Risk__IncompleteFloor:-Medium}
+      ConnectionStrings__Hangfire: "Host=db;Database=devshield;Username=devshield;Timeout=3"
+      Hangfire__Enabled: "true"
+    volumes:
+      - /etc/devshield/github.pem:/run/secrets/github.pem:ro
+      - protection-keys:/home/app/.aspnet/DataProtection-Keys
+    networks: [app, data]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    restart: unless-stopped
+    build: frontend
+    volumes:
+      - ./deployment/nginx/internal.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      app:
+        ipv4_address: 172.29.215.3
+    depends_on:
+      - api
+
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: 172.29.215.0/24
+  data:
+    internal: true
+
+volumes:
+  postgres-data:
+  protection-keys:

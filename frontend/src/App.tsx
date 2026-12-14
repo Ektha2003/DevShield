@@ -1,3 +1,4 @@
+import { CoverageDetails, WebhookHistory } from './VerificationDetails'
 import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -173,6 +174,7 @@ function PullList({workspace,repo,repoName,owner}:{workspace:string;repo:string;
         <RefreshCw size={15}/>{sync.isPending?'Syncing…':'Sync from GitHub'}
       </button>}
     </div>
+    <WebhookHistory workspace={workspace} repo={repo}/>
     {sync.isError&&<p role="alert">Sync failed. Check GitHub App access and Pull requests read permission, then retry.</p>}
     {sync.isSuccess&&!pulls.isError&&<p role="status">Sync complete.</p>}
     {pulls.isPending?<Load text="Loading pull requests"/>:pulls.isError?<Missing text="Could not load pull requests."/>:pulls.data?.length?
@@ -275,7 +277,7 @@ function Report({user}:{user:User}) {
       {risk&&<><Badge tone={risk.level}>{risk.level} risk</Badge>
         <b>{a.summary?.intentStatus==='Blocked'?'Confirmed policy violations':risk.requiredVerificationPassed?'Configured policy checks passed':risk.requiredVerificationComplete?'Review required':'Verification incomplete'}</b>
         <span>{risk.confirmed} confirmed · {risk.potential} potential · {risk.incomplete} incomplete</span></>}
-      <span>GitHub check {a.checkState||'not published'}{a.policyVersion!=null?' · policy v'+a.policyVersion:''}{a.intentVersionId?' · approved intent pinned':''}</span>
+      <span>GitHub check {a.checkConclusion || a.checkState || 'not published'}{a.policyVersion!=null?' · policy v'+a.policyVersion:''}{a.intentVersionId?' · approved intent pinned':''}</span>
     </section>
     {risk?.reasons?.length?<section className="panel"><h2>Why this risk level</h2>{risk.reasons.map((reason,index)=><div className="list-row" key={reason.category+index}>
       <Badge tone={reason.level}>{reason.level}</Badge><b>{humanize(reason.category)}{reason.count>1?' · '+reason.count:''}</b><small>{reason.explanation}</small>
@@ -337,8 +339,8 @@ function ReportEvidence({a,workspace}:{a:Analysis;workspace:string}){
     <h2>Regression tests</h2>{a.summary?.regressionStatus && <p>Trusted tests · {a.summary.regressionStatus}</p>}{tests.isPending?<Load text="Loading regression results"/>:tests.isError?<section role="alert"><Missing text="Regression results could not be loaded."/><button className="button outline" onClick={()=>void tests.refetch()}>Retry loading</button></section>:tests.data?.required.length?tests.data.required.map((t,i)=><div className="list-row" key={i}><Badge tone={t.status}>{t.status}</Badge><b>{t.job}</b><small>{t.reason}</small></div>):<Missing text="Not configured or not verified. No trusted job results are available."/>}
     {tests.data?.verified.map(t=><div key={t.runId+'-'+t.jobId} className="list-row"><Badge tone={t.conclusion??'Unknown'}>{t.conclusion??'Unknown'}</Badge>{t.job}{t.artifact&&<small>{t.artifact.passed} passed · {t.artifact.failed} failed · {t.artifact.skipped} skipped</small>}</div>)}
     <h2>API changes</h2>{changes.isPending?<Load text="Loading API changes"/>:changes.isError?<section role="alert"><Missing text="API changes could not be loaded."/><button className="button outline" onClick={()=>void changes.refetch()}>Retry loading</button></section>:changes.data?.changes?.length?changes.data.changes.map((c,i)=><div className="list-row" key={c.path+c.kind+i}><Badge tone={c.compatibility}>{c.compatibility}</Badge><code>{c.method} {c.route}</code><small>{c.explanation}</small></div>):<Missing text="No API contract changes returned."/>}
-    <h2>Schema changes</h2>{schemas.isPending?<Load text="Loading schema changes"/>:schemas.isError?<section role="alert"><Missing text="Schema changes could not be loaded."/><button className="button outline" onClick={()=>void schemas.refetch()}>Retry loading</button></section>:schemas.data?.changes?.length?schemas.data.changes.map((c,i)=><div className="list-row" key={c.path+c.operation+i}><Badge tone={c.operation}>{c.operation}</Badge><code>{c.table}.{c.column}</code><small>{c.explanation}</small></div>):<Missing text="No supported schema changes returned."/>}</section></div>{Boolean(a.summary?.coverage?.length)&&<section className="panel">
-    <h2>Coverage gaps</h2>{a.summary?.coverage?.map(x=><p key={x}>{x}</p>)}</section>}
+    <h2>Schema changes</h2>{schemas.isPending?<Load text="Loading schema changes"/>:schemas.isError?<section role="alert"><Missing text="Schema changes could not be loaded."/><button className="button outline" onClick={()=>void schemas.refetch()}>Retry loading</button></section>:schemas.data?.changes?.length?schemas.data.changes.map((c,i)=><div className="list-row" key={c.path+c.operation+i}><Badge tone={c.operation}>{c.operation}</Badge><code>{c.table}.{c.column}</code><small>{c.explanation}</small></div>):<Missing text="No supported schema changes returned."/>}</section></div><section className="panel">
+    <CoverageDetails analysis={a}/></section>
   </>
 }
 function Onboarding({user}:{user:User}){const w=useWorkspace(user);const install=useMutation({mutationFn:()=>api.installUrl(w.id),onSuccess:r=>location.assign(r.url)});return <div className="page"><Heading tag="GETTING STARTED" title="Connect your first repository" text="Install the GitHub App, connect a repository and queue an initial scan."/><section className="panel onboarding"><p><Check/> Signed in as {user.login}</p><p>Install DevShield for selected repositories.</p>{w.role==='Owner'&&<button className="button primary" disabled={install.isPending} onClick={()=>install.mutate()}>Install GitHub App <ArrowRight size={15}/></button>}<Link to="/app/repositories">Choose repository</Link>{install.isError&&<Missing text="GitHub App setup is unavailable."/>}</section><section className="panel"><h2>Setup steps</h2><ol className="setup-steps">{[

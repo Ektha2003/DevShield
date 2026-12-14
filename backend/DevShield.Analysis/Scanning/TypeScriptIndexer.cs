@@ -24,7 +24,7 @@ public sealed class TypeScriptIndexer(string? toolPath)
         var entry = toolPath is null ? LocateTool() : Path.GetFullPath(toolPath);
         if (entry is null || !File.Exists(entry))
         {
-            graph.Limitations.Add("typescript-tool-unavailable");
+            foreach (var file in source) graph.Issue("typescript-tool-unavailable", file.path, fatal: true);
             return;
         }
 
@@ -68,7 +68,7 @@ public sealed class TypeScriptIndexer(string? toolPath)
             await errors;
             if (process.ExitCode != 0 || JsonSerializer.Deserialize<ToolResult>(result, Json) is not { } parsed)
             {
-                graph.Limitations.Add("typescript-tool-failed");
+                foreach (var file in source) graph.Issue("typescript-tool-failed", file.path, fatal: true);
                 return;
             }
 
@@ -87,11 +87,13 @@ public sealed class TypeScriptIndexer(string? toolPath)
                 IntegrateCall(call, graph);
             }
 
+            foreach (var path in parsed.SyntaxErrors ?? [])
+                graph.Issue("typescript-syntax-errors", path, fatal: true);
             graph.Limitations.UnionWith(parsed.Limitations);
         }
         catch (Exception error) when (error is IOException or Win32Exception or JsonException)
         {
-            graph.Limitations.Add("typescript-tool-failed");
+            foreach (var file in source) graph.Issue("typescript-tool-failed", file.path, fatal: true);
         }
         finally
         {
@@ -125,9 +127,12 @@ public sealed class TypeScriptIndexer(string? toolPath)
             graph.Edge(call.Source, callKey, "CallsApi", "Syntax");
             var matching = graph.Endpoints.Where(endpoint => endpoint.Route == route && endpoint.Method == call.Method)
                 .ToArray();
-            if (matching.Length == 1)
+            // One declaration plus its description gives two static matches for a single operation.
+            if (matching.Length == 1 || matching.Length == 2 &&
+                matching.Any(e => e.Evidence == "Syntax") && matching.Any(e => e.Evidence == "Contract"))
             {
-                graph.Edge(call.Source, $"endpoint:{call.Method}:{route}:{matching[0].Path}", "ConsumesApi", "Static");
+                foreach (var endpoint in matching)
+                    graph.Edge(call.Source, $"endpoint:{call.Method}:{route}:{endpoint.Path}", "ConsumesApi", "Static");
                 return;
             }
 
@@ -182,5 +187,5 @@ public sealed class TypeScriptIndexer(string? toolPath)
     }
 
     private sealed record ToolCall(string Source, string Path, string Method, string Target);
-    private sealed record ToolResult(IndexedNode[] Nodes, IndexedEdge[] Edges, ToolCall[] Calls, string[] Limitations);
+    private sealed record ToolResult(IndexedNode[] Nodes, IndexedEdge[] Edges, ToolCall[] Calls, string[] Limitations, string[]? SyntaxErrors);
 }

@@ -136,7 +136,7 @@ public sealed class RippleEngine(RippleSnapshotReader snapshots, ICodeRippleSour
         var graph = await GraphAsync(run, inputs, comparison, baseline, head, changes.Take(1500).ToArray(),
             api.Take(500).ToArray(), coverage, token);
         return new RippleResult(changes.Take(1500).ToArray(), api.Take(500).ToArray(), schema.Take(500).ToArray(),
-            graph, coverage.Order(StringComparer.Ordinal).ToArray());
+            graph, coverage.Order(StringComparer.Ordinal).ToArray(), baseline.Details, head.Details);
     }
 
     private async Task<RippleGraph> GraphAsync(AnalysisRun run, RippleInputs inputs, IntentWork comparison,

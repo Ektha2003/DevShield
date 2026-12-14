@@ -49,6 +49,10 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
                 {
                     await ImportOpenAsync(repo, installation.GitHubInstallationId, cancellationToken);
                 }
+                else if (delivery.EventType == "push")
+                {
+                    await ImportOpenAsync(repo, installation.GitHubInstallationId, cancellationToken);
+                }
                 else if (delivery.EventType == "pull_request" && notice.PullNumber is int number)
                 {
                     await ProjectPullAsync(installation, repo, number, cancellationToken);
@@ -58,7 +62,7 @@ public sealed class GitHubWebhookProcessor(ApplicationDbContext database, Instal
                     await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repo.Id), cancellationToken);
                     await ProjectWorkflowAsync(repo, workflow, cancellationToken);
                     await database.SaveChangesAsync(cancellationToken);
-                    if (workflow.Status == "completed")
+                    if (workflow.Status is "completed" or "queued" or "requested" or "in_progress" or "waiting" or "pending")
                     {
                         var pulls = await database.PullRequests.Where(item => item.WorkspaceId == repo.WorkspaceId &&
                             item.RepositoryId == repo.Id && item.HeadSha == workflow.HeadSha && item.ClosedAtUtc == null)
