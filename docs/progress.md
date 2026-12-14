@@ -26,7 +26,7 @@
 | Existing installation callback | Identified a rejected GitHub App client pair. Added specific recovery guidance and a local secret helper. [Verification and live test boundary](../codex-evidence/04-test/installation-callback.md). |
 | Guided intent registration | [Wizard, approval lifecycle and SmartStock sample](intent-registration.md). [Test and discovery evidence](../codex-evidence/04-test/intent-registration.md). |
 | SmartStock draft registration | [Verified all four steps, validation, reload and database persistence](../codex-evidence/04-test/intent-registration.md#live-draft-registration). The draft has no linked PR or approval. |
-| Checkout PR verification | [Activation through combined findings and simulated check publication](../codex-evidence/04-test/checkout-pr.md). Private demo PR open. Live App access pending GitHub identity confirmation. |
+| Checkout PR verification | [Live activation, regression and recovery](../codex-evidence/04-test/checkout-pr.md#live-demo-results). Three published GitHub checks. Manual sync recovered missed deliveries. The PR page now refreshes expanded report links on sync. |
 | Review and submission | Pending |
 
 The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.

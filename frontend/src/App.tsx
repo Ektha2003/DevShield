@@ -165,7 +165,7 @@ function PullList({workspace,repo,repoName,owner}:{workspace:string;repo:string;
   const cache=useQueryClient()
   const pulls=useQuery({queryKey:['pulls',workspace,repo],queryFn:()=>api.pulls(workspace,repo),refetchInterval:30000})
   const sync=useMutation({mutationFn:()=>api.syncPulls(workspace,repo),onSuccess:async()=>{
-    await Promise.all(['pulls','analyses','summary'].map(key=>cache.invalidateQueries({queryKey:[key,workspace]})))
+    await Promise.all(['pulls','pull','analyses','summary'].map(key=>cache.invalidateQueries({queryKey:[key,workspace]})))
   }})
   return <section className="panel">
     <div className="panel-title"><h2>Open pull requests</h2>
@@ -180,7 +180,36 @@ function PullList({workspace,repo,repoName,owner}:{workspace:string;repo:string;
       <Empty title="No tracked pull requests" text={owner?'Sync from GitHub to import existing open pull requests.':'Ask a workspace owner or repository reviewer to sync open pull requests.'}/>}
   </section>
 }
-function PullRow({pull,workspace:w,repoName}:{pull:Pull;workspace:string;repoName?:string}){const qc=useQueryClient();const navigate=useNavigate();const [expanded,setExpanded]=useState(false);const info=useQuery({queryKey:['pull',w,pull.id],queryFn:()=>api.pullDetail(w,pull.id),enabled:expanded});const m=useMutation({mutationFn:()=>api.analyze(w,pull.id),onSuccess:r=>{qc.invalidateQueries({queryKey:['analyses']});if(r)navigate('/app/analyses/'+r.id)}});return <div className="list-row pull-row"><GitPullRequest/><span><b>#{pull.number} {pull.title}</b><small>{pull.targetBranch||'Target unavailable'} · head {pull.headSha.slice(0,9)}</small></span><button className="button outline small" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>Details</button>{expanded && (info.isPending?<Load text="Loading pull request"/>:info.isError?<Missing text="Pull request details are unavailable."/>:<small>Base {info.data.baseSha.slice(0,9)} · {info.data.activeAnalysisId?'Analysis available':'No analysis yet'}</small>)}{expanded&&info.data?.activeAnalysisId&&<Link to={'/app/analyses/'+info.data.activeAnalysisId}>Latest report</Link>}{repoName&&<a className="text-link" href={'https://github.com/'+repoName+'/pull/'+pull.number} target="_blank" rel="noreferrer">View on GitHub</a>}<button className="button primary small" disabled={m.isPending} onClick={()=>m.mutate()}>{m.isPending?'Queueing':'Analyze'}</button>{m.isError&&<p className="field-error" role="alert">{actionError(m.error,'Could not start analysis. Refresh the pull request and retry.')}</p>}</div>}
+function PullRow({pull,workspace:w,repoName}:{pull:Pull;workspace:string;repoName?:string}){
+  const qc=useQueryClient()
+  const navigate=useNavigate()
+  const [expanded,setExpanded]=useState(false)
+  const info=useQuery({
+    queryKey:['pull',w,pull.id,pull.headSha],
+    queryFn:()=>api.pullDetail(w,pull.id),
+    enabled:expanded,
+  })
+  const m=useMutation({mutationFn:()=>api.analyze(w,pull.id),onSuccess:r=>{
+    void qc.invalidateQueries({queryKey:['analyses',w]})
+    void qc.invalidateQueries({queryKey:['pull',w,pull.id]})
+    if(r)navigate('/app/analyses/'+r.id)
+  }})
+  return <div className="list-row pull-row">
+    <GitPullRequest/>
+    <span><b>#{pull.number} {pull.title}</b><small>{pull.targetBranch||'Target unavailable'} · head {pull.headSha.slice(0,9)}</small></span>
+    <button className="button outline small" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>Details</button>
+    {expanded && (info.isPending||info.isFetching?<Load text="Loading pull request"/>:
+      info.isError?<Missing text="Pull request details are unavailable."/>:
+      info.data.headSha!==pull.headSha||info.data.closedAtUtc?<Missing text="Pull request changed. Refresh the list to see the current revision."/>:
+      <>
+        <small>Base {info.data.baseSha.slice(0,9)} · {info.data.activeAnalysisId?'Analysis available':'No analysis yet'}</small>
+        {info.data.activeAnalysisId&&<Link to={'/app/analyses/'+info.data.activeAnalysisId}>Latest report</Link>}
+      </>)}
+    {repoName&&<a className="text-link" href={'https://github.com/'+repoName+'/pull/'+pull.number} target="_blank" rel="noreferrer">View on GitHub</a>}
+    <button className="button primary small" disabled={m.isPending} onClick={()=>m.mutate()}>{m.isPending?'Queueing':'Analyze'}</button>
+    {m.isError&&<p className="field-error" role="alert">{actionError(m.error,'Could not start analysis. Refresh the pull request and retry.')}</p>}
+  </div>
+}
 function AnalysisRows({items,loading,error}:{items:Analysis[];loading:boolean;error:boolean}){if(loading)return <Load text="Loading analyses"/>;if(error)return <Missing/>;return items.length?<div className="table-wrap"><table><thead><tr><th>Repository and pull request</th><th>Commit</th><th>Status</th><th>Risk</th><th>Verification</th><th>Created</th></tr></thead><tbody>{items.map(a=><tr key={a.id}><td><Link className="analysis-link" to={'/app/analyses/'+a.id}><b>{a.repositoryFullName??'Repository'}</b>{a.pullRequestNumber?<small>#{a.pullRequestNumber} {a.pullRequestTitle}</small>:null}</Link></td><td><Link to={'/app/analyses/'+a.id}><code>{a.headSha.slice(0,10)}</code></Link></td><td><Badge tone={a.status}>{a.status}</Badge>{a.supersededAtUtc&&<small> Superseded</small>}</td><td><Badge tone={a.riskLevel||(isRunning(a.status)?'Pending':'Unavailable')}>{a.riskLevel||(isRunning(a.status)?'Pending':'Unavailable')}</Badge></td><td>{a.summary?.intentStatus ?? 'Incomplete'}</td><td>{new Date(a.createdAtUtc).toLocaleDateString()}</td></tr>)}</tbody></table></div>:<Empty title="No analyses yet" text="Reports will appear after a pull request is processed."/>}
 function Analyses({user}:{user:User}){
   const w=useWorkspace(user)

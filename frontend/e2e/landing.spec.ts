@@ -127,3 +127,33 @@ test('owner can import a missed pull request', async ({page}) => {
   await page.getByRole('button',{name:'Sync from GitHub'}).click()
   await expect(page.getByText('#42 Checkout')).toBeVisible()
 })
+
+test('sync refreshes the latest report while pull request details stay open', async ({page}) => {
+  let revision = 0
+  const heads = ['aaaaaaaaa', 'bbbbbbbbb', 'bbbbbbbbb']
+  await page.route('**/hubs/**', route => route.abort())
+  await page.route('**/api/v1/**', route => {
+    const {pathname} = new URL(route.request().url())
+    if (pathname.endsWith('/me')) return route.fulfill({json:{login:'dev',workspaces:[{id:'w',name:'Personal',role:'Owner'}]}})
+    if (pathname.endsWith('/repositories')) return route.fulfill({json:{items:[{id:'r',fullName:'dev/repo',status:'Connected'}]}})
+    if (pathname.endsWith('/repositories/r/pull-requests/sync') && route.request().method() === 'POST') {
+      revision++
+      return route.fulfill({status:204})
+    }
+    const pull = {id:'p',number:1,title:'Checkout',targetBranch:'main',headSha:heads[revision]}
+    if (pathname.endsWith('/pull-requests/p')) return route.fulfill({json:{
+      ...pull,baseSha:revision === 2 ? 'eeeeeeeee' : 'ddddddddd',closedAtUtc:null,activeAnalysisId:'report-'+revision,
+    }})
+    return route.fulfill({json:[pull]})
+  })
+  await page.goto('/app/pull-requests')
+  await page.getByRole('button',{name:'Details'}).click()
+  const report = page.getByRole('link',{name:'Latest report'})
+  await expect(report).toHaveAttribute('href','/app/analyses/report-0')
+  for (const version of [1, 2]) {
+    await page.getByRole('button',{name:'Sync from GitHub'}).click()
+    await expect(page.getByText('main · head bbbbbbbbb')).toBeVisible()
+    await expect(report).toHaveAttribute('href','/app/analyses/report-'+version)
+  }
+  await expect(page.getByText('Base eeeeeeeee · Analysis available')).toBeVisible()
+})
