@@ -18,9 +18,9 @@ describe('intent form validation', () => {
   })
 })
 
-it('requires a valid issue or pull request before saving a draft', () => {
+it('allows an unlinked draft but validates optional issue and pull request references', () => {
   const draft = {repositoryId:'d6d7efbf-55f8-47cc-8f49-41e61915dd3c',title:'Update tax',description:'Adjust tax rates',targetBranch:'main',allowedPaths:'src/**',protectedPaths:'',protectedContracts:'',requiredTests:'',issueNumber:'',pullRequestId:''}
-  expect(intentFormSchema.safeParse(draft).success).toBe(false)
+  expect(intentFormSchema.safeParse(draft).success).toBe(true)
   expect(intentFormSchema.safeParse({...draft, issueNumber:'0'}).success).toBe(false)
   expect(intentFormSchema.safeParse({...draft, issueNumber:'72'}).success).toBe(true)
   expect(intentFormSchema.safeParse({...draft, pullRequestId:'ea4a6df2-2a2d-4cf6-99ca-2582f9ea797e'}).success).toBe(true)

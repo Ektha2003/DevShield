@@ -4,7 +4,7 @@ IntentLock checks an immutable approved development intent and the repository's 
 
 ## Intent and approval
 
-A repository member with access may create a draft with a title, description, target branch and a GitHub issue number or connected pull request. Use the repository's pull request inventory to find the internal PR ID. Draft updates and PR linking create new immutable revisions. Changing an active revision supersedes its approval and starts a new evaluation. A Reviewer or Owner activates the latest draft only when it is linked to an open PR targeting the configured branch. Completing or cancelling an intent ends enforcement of that version. Approval records include the approving user and UTC time.
+Use the [four-step registration guide](intent-registration.md) for GitHub discovery, baseline hashing, limits and a SmartStock draft. Members with repository access can save a draft without an issue or pull request. Linking or editing creates a new version. An approved version stays in force until a reviewer activates its replacement, completes it or explicitly cancels it. A reviewer or owner can activate the latest draft only after live confirmation of its open same-repository PR, target branch, pinned revisions and relevant baseline files. Completed and archived versions are read-only. The audit log retains status transitions and approval identity.
 
 Example request body for a checkout discount change:
 
@@ -25,7 +25,7 @@ Example request body for a checkout discount change:
 }
 ```
 
-Each `requiredTests` entry must identify a GitHub `workflowId`, canonical `workflowPath`, exact `recipeSha256`, and job display name `job`. A test suite name alone cannot establish workflow provenance. The three example suites can be mapped to verified jobs that run those suites.
+The wizard computes the recipe digest from the target branch. Each `requiredTests` entry must identify a GitHub `workflowId`, canonical `workflowPath`, exact `recipeSha256`, and job display name `job`. A test suite name alone cannot establish workflow provenance. Review the exact recipe before approval.
 
 ## Rule reference
 
@@ -51,10 +51,10 @@ All routes are under `/api/v1` and take `?workspaceId=<uuid>`. Use same-origin a
 
 | Method and route | Action |
 | --- | --- |
-| GET `/repositories/{id}/pull-requests` | Open PR IDs projected from GitHub webhooks. Optional `before` PR number and `pageSize`. |
+| GET `/repositories/{id}/pull-requests` | Open PR IDs projected from webhooks, sync or reviewed GitHub number selection. Optional `before` PR number and `pageSize`. |
 | GET, POST `/repositories/{id}/intents` | List revisions or create a draft. List supports UUID `cursor` and `pageSize`. |
 | GET, PUT, DELETE `/intents/{id}` | Read a revision, create a new revision, or cancel a draft/active revision. |
-| POST `/intents/{id}/activate`, `/complete` | Approve/activate or complete an intent. |
+| POST `/intents/{id}/activate`, `/complete`, `/archive` | Approve, complete or archive an eligible intent. |
 | POST `/intents/{id}/link-pull-request` | Create a linked draft version. Body `{ "pullRequestId": "<internal UUID>" }`. |
 | GET, POST `/repositories/{id}/protection-rules` | Read current rules or create a new rule. |
 | PUT, DELETE `/protection-rules/{id}` | Replace a current rule revision or remove it from future policy versions. |
@@ -69,6 +69,6 @@ Reviewers and Owners can manage repository rules and overrides with repository a
 
 PR and workflow webhooks use the shared `AnalysisRun` pipeline. Hangfire processes pending IntentLock runs. GitHub files are retrieved from the immutable comparison, with up to 300 paths and bounded patches. When GitHub's inventory reaches a cap or disagrees with the PR metadata, known findings are retained and coverage is incomplete. Content checks read regular Git blobs at the merge base and head (test recipes at target base and head). File text and patches are discarded after analysis. Findings persist rule IDs, provenance, category, confidence, severity, path and available line, commit IDs, explanation, evidence and remediation.
 
-The run verdict is `Blocked` for any unoverridden confirmed violation, `Incomplete` for unresolved evidence, `Review` for unoverridden potential impact and `Passed` when the supported checks complete cleanly. Closed, draft and fork PRs are excluded. Send another PR webhook if an older local PR was projected before target branch capture was added. This phase provides API verdicts and auditable findings. GitHub Check Run publication and branch protection enforcement are separate integration work. Live provider behavior still requires the configured GitHub App and a trusted workflow.
+The run verdict is `Blocked` for any unoverridden confirmed violation, `Incomplete` for unresolved evidence, `Review` for unoverridden potential impact and `Passed` when the supported checks complete cleanly. Closed, draft and fork PRs are excluded. Send another PR webhook if an older local PR was projected before target branch capture was added. The [combined pipeline](pull-request-pipeline.md) publishes GitHub checks. The internal Blocked verdict means a policy violation. Merge enforcement depends on GitHub required-check settings.
 
 [GitHub commit comparison limits](https://docs.github.com/en/rest/commits/commits#compare-two-commits) · [GitHub App setup](github-app-setup.md)

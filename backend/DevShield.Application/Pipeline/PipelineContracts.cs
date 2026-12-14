@@ -27,7 +27,8 @@ public sealed record PipelineRisk(RiskLevel Level, int Confirmed, int Potential,
 }
 public sealed record RiskEvidence(string Engine, FindingCategory Category, FindingSeverity Severity, bool Overridden);
 public sealed record PipelineInputs(string? TargetBranch, IntentInputs Intent, RippleInputs Ripple, RiskPolicy Policy);
-public sealed record PipelineSummary(PipelineRisk Risk, string IntentStatus, string ImpactStatus, string[] Coverage);
+public sealed record PipelineSummary(PipelineRisk Risk, string IntentStatus, string ImpactStatus, string[] Coverage,
+    string RegressionStatus = "Not verified");
 public sealed record ReportProgress(Guid WorkspaceId, Guid RepositoryId, Guid AnalysisId, string HeadSha,
     AnalysisStatus Status, int Progress);
 

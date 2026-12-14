@@ -8,13 +8,20 @@ export type ConnectRepositoryRequest = { workspaceId: string; installationId: st
 export type Summary = { total: number; queued: number; running: number; partial: number; failed: number; cancelled: number; low: number; medium: number; high: number; critical: number }
 export type Day = { day: string; total: number; high: number; critical: number; incomplete: number }
 export type Pull = { id: string; number: number; title: string; targetBranch: string | null; headSha: string }
-export type Analysis = { repositoryFullName?: string | null; pullRequestNumber?: number | null; pullRequestTitle?: string | null; id: string; repositoryId: string; pullRequestId: string; baseSha: string; headSha: string; mergeBaseSha: string | null; status: string; progress: number; riskLevel: string | null; summary: { risk: { level: string; confirmed: number; potential: number; informational: number; incomplete: number; requiredVerificationComplete: boolean; requiredVerificationPassed: boolean; reasons: { category: string; count: number; level: string; explanation: string }[] }; intentStatus: string; impactStatus: string; coverage: string[] } | null; checkState: string | null; createdAtUtc: string; finishedAtUtc: string | null; supersededAtUtc: string | null; intentVersionId: string | null; policyVersion: number }
+export type Analysis = { repositoryFullName?: string | null; pullRequestNumber?: number | null; pullRequestTitle?: string | null; id: string; repositoryId: string; pullRequestId: string; baseSha: string; headSha: string; mergeBaseSha: string | null; status: string; progress: number; riskLevel: string | null; summary: { risk: { level: string; confirmed: number; potential: number; informational: number; incomplete: number; requiredVerificationComplete: boolean; requiredVerificationPassed: boolean; reasons: { category: string; count: number; level: string; explanation: string }[] }; intentStatus: string; regressionStatus?: string; impactStatus: string; coverage: string[] } | null; checkState: string | null; createdAtUtc: string; finishedAtUtc: string | null; supersededAtUtc: string | null; intentVersionId: string | null; policyVersion: number }
 export type Finding = { id: string; analysisId: string; engine: string; rule: string; category: string; severity: string; confidence: string; path: string | null; line: number | null; summary: string; evidence: string | null; remediation: string | null; detectionStatus: string | null; baseSha: string | null; headSha: string | null; overrideId: string | null }
 export type TestSelector = { workflowId: number; workflowPath: string; recipeSha256: string; job: string; artifactName?: string | null }
 export type IntentRuleSpec = { type: string; path?: string | null; selector?: string | null; method?: string | null; test?: TestSelector | null; assertion?: string | null; expected?: unknown; severity?: string; description?: string | null }
 export type IntentSeverity = { scopeViolation: string; contractViolation: string; regressionFailure: string }
-export type IntentDefinition = { allowedPaths: string[]; protectedPaths?: string[] | null; protectedContracts?: IntentRuleSpec[] | null; requiredTests?: TestSelector[] | null; behaviourAssertions?: IntentRuleSpec[] | null; severity?: IntentSeverity | null }
-export type WriteIntent = { title: string; description: string; targetBranch: string; definition: IntentDefinition; pullRequestId?: string | null; issueNumber?: number | null }
+export type IntentOptions = {
+  fullName: string; defaultBranch: string; branches: string[]; limitations: string[]
+  pulls: { number: number; title: string; author: string | null; sourceBranch: string | null; targetBranch: string | null; status: string; eligible: boolean; headSha: string }[]
+  workflows: { id: number; name: string; path: string; state: string }[]
+}
+export type IntentTree = { commitSha: string; files: string[]; contracts: { path: string; method: string; route: string }[]; limitations: string[] }
+export type WorkflowBaseline = { commitSha: string; recipeSha256: string; jobs: string[]; artifactPrefixes: string[]; runId: number | null; limitation: string | null }
+export type IntentDefinition = { expectedBehaviour?: string | null; preserveBehaviour?: string | null; allowedPaths: string[]; protectedPaths?: string[] | null; protectedContracts?: IntentRuleSpec[] | null; requiredTests?: TestSelector[] | null; behaviourAssertions?: IntentRuleSpec[] | null; severity?: IntentSeverity | null }
+export type WriteIntent = { pullRequestNumber?: number; title: string; description: string; targetBranch: string; definition: IntentDefinition; pullRequestId?: string | null; issueNumber?: number | null }
 export type WriteRule = { title: string; rule: IntentRuleSpec }
 export type Intent = { id: string; intentId: string; repositoryId: string; pullRequestId?: string | null; issueNumber?: number | null; title: string; description: string; targetBranch: string; version: number; status: string; createdBy: string; approvedBy: string | null; approvedAt: string | null; definition: IntentDefinition | null }
 export type Rule = { id: string; ruleId: string; policyVersion: number; title: string; rule: IntentRuleSpec }
@@ -108,7 +115,13 @@ async function pulls(w: string, id: string) {
     if (!last || (before !== undefined && last >= before)) throw new ApiError(502, 'Pull request pagination did not advance.')
   }
 }
+const discovery = (w:string, repo:string, part:string) => '/api/v1/repositories/'+q(repo)+'/intent-discovery/'+part+'?workspaceId='+q(w)
 export const api = {
+  intentOptions: (w:string, repo:string) => get<IntentOptions>(discovery(w,repo,'options')),
+  intentTree: (w:string, repo:string, branch:string) => get<IntentTree>(discovery(w,repo,'tree')+'&branch='+q(branch)),
+  intentChanges: (w:string, repo:string, number:number) => get<{baseSha:string;headSha:string;paths:string[];complete:boolean;limitation:string|null}>(discovery(w,repo,'changes')+'&number='+number),
+  workflowBaseline: (w:string, repo:string, branch:string, id:number) => get<WorkflowBaseline>(discovery(w,repo,'workflow')+'&branch='+q(branch)+'&workflowId='+id),
+  archiveIntent: (w:string, id:string) => post<Intent>('/api/v1/intents/'+q(id)+'/archive?workspaceId='+q(w)),
   me: () => get<User>('/api/v1/auth/me'),
   logout: () => post<void>('/api/v1/auth/logout'),
   repositories,

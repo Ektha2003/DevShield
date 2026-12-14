@@ -1,5 +1,7 @@
 # Competition evidence
 
+[Guided intent registration](04-test/intent-registration.md) records discovery, approval safety, SmartStock inspection and automated tests.
+
 The [existing installation callback investigation](04-test/installation-callback.md) covers GitHub client credential rejection, the recovery screen and local checks.
 
 | Lifecycle stage | Capture | Status |

@@ -14,10 +14,11 @@ public sealed record IntentRuleSpec(ProtectionRuleType Type, string? Path = null
 
 public sealed record IntentDefinition(string[] AllowedPaths, string[]? ProtectedPaths = null,
     IntentRuleSpec[]? ProtectedContracts = null, TestSelector[]? RequiredTests = null,
-    IntentRuleSpec[]? BehaviourAssertions = null, IntentSeverity? Severity = null);
+    IntentRuleSpec[]? BehaviourAssertions = null, IntentSeverity? Severity = null,
+    string? ExpectedBehaviour = null, string? PreserveBehaviour = null);
 
 public sealed record WriteIntent(string Title, string Description, string TargetBranch, IntentDefinition Definition,
-    Guid? PullRequestId = null, int? IssueNumber = null);
+    Guid? PullRequestId = null, int? IssueNumber = null, int? PullRequestNumber = null);
 public sealed record WriteRule(string Title, IntentRuleSpec Rule);
 public sealed record IntentView(Guid Id, Guid IntentId, Guid RepositoryId, Guid? PullRequestId, int? IssueNumber,
     string Title, string Description, string TargetBranch, int Version, IntentStatus Status, Guid CreatedBy,

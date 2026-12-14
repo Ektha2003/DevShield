@@ -9,6 +9,12 @@ DevShield is a solo GeeksforGeeks × OpenAI Build with Codex project with a 15-d
 3. Report completed functionality, changed files, exact commands and observed outcomes, limitations and a suggested commit message. Update the [tracker](docs/progress.md) and [evidence](codex-evidence/README.md).
 4. After each prompt that changes the repository, commit the completed work and push it to GitHub. Verify the push before reporting completion. Preserve existing remote history and exclude credentials, local artifacts and unrelated changes.
 
+## Intent registration
+
+- Keep discovery read-only on GitHub. Resolve an authorized installation and repository on the server. Treat PR suggestions as unchecked until selected. Preserve the approved version while a replacement is drafted.
+- Use the same pinned UTF-8 recipe hashing routine for workflow discovery, activation and analysis. Keep test configuration and verified results distinct. Test the browser previews against the IntentLock glob cases and check both sides of renames.
+- Use controlled fixtures for PRs, workflow evidence and Check Runs. SmartStock is a read-only integration target unless the maintainer explicitly authorizes a change. See [intent registration](docs/intent-registration.md).
+
 ## Implementation
 
 - Keep the React frontend, .NET 10 modular monolith, PostgreSQL and single Ubuntu VPS architecture. Use dependency injection, repositories, service-layer orchestration, strongly typed DTOs, async I/O and cancellation. Keep CQRS, microservices, AWS, Kubernetes and Vercel outside the project.

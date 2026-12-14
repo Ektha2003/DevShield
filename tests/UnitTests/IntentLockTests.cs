@@ -17,6 +17,11 @@ public sealed class IntentLockTests
     [InlineData("src/Service?.cs", "src/Service1.cs", true)]
     [InlineData("src/**", "Src/Service.cs", false)]
     [InlineData("**/*.cs", "Service.cs", true)]
+    [InlineData("src/**", "src", false)]
+    [InlineData("a/**/b/**", "a/z/b", false)]
+    [InlineData("a/**/b/**", "a/z/b/c", true)]
+    [InlineData("a/b[1].cs", "a/b[1].cs", true)]
+    [InlineData("src/**/Auth*.cs", "src/AuthService.cs", true)]
     public void GlobMatchesOnlyCanonicalSegments(string glob, string path, bool matches) =>
         Assert.Equal(matches, IntentValidation.Glob(glob).IsMatch(path));
 
@@ -27,6 +32,17 @@ public sealed class IntentLockTests
     [InlineData("src/a**.cs")]
     public void AmbiguousOrTraversalPatternsAreRejected(string glob) =>
         Assert.Throws<IntentValidationException>(() => IntentValidation.Glob(glob));
+
+    [Fact]
+    public void ProtectedPathsWinOverBroaderApprovalAndDuplicatesAreRejected()
+    {
+        var scope = new IntentDefinition(["src/**"], ["src/Auth/**"]);
+        var result = Assert.Single(Evaluate(scope, [new("src/Auth/Login.cs", null, "modified", null)]));
+        Assert.Equal("intent:path:1", result.RuleId);
+        Assert.Equal(FindingCategory.ConfirmedViolation, result.Category);
+        Assert.Throws<IntentValidationException>(() => IntentValidation.Validate(
+            new WriteIntent("Scope", "Duplicated pattern", "main", new(["src/**"], ["src/**"]))));
+    }
 
     [Fact]
     public void AllowedChangeProducesNoFinding() =>

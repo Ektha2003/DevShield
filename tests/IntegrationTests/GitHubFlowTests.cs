@@ -202,6 +202,12 @@ public sealed class GitHubFlowTests
         const string removed = """{"action":"deleted","installation":{"id":201}}""";
         var pulls = (await client.GetFromJsonAsync<IntentPullView[]>(
             $"{Prefix}/repositories/{repo.Id}/pull-requests?workspaceId={workspace}", ResponseJson))!;
+        foreach (var path in new[] { "options", "tree?branch=main", "workflow?branch=main&workflowId=1", "changes?number=1" })
+        {
+            var join = path.Contains('?') ? "&" : "?";
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(
+                $"{Prefix}/repositories/{repo.Id}/intent-discovery/{path}{join}workspaceId={Guid.NewGuid()}")).StatusCode);
+        }
         var projected = Assert.Single(pulls);
         var details = (await client.GetFromJsonAsync<PullDetails>(
             $"{Prefix}/pull-requests/{projected.Id}?workspaceId={workspace}", ResponseJson))!;
@@ -220,6 +226,15 @@ public sealed class GitHubFlowTests
         draft.EnsureSuccessStatusCode();
         var intent = (await draft.Content.ReadFromJsonAsync<IntentView>(ResponseJson))!;
         Assert.Equal(IntentStatus.Draft, intent.Status);
+        using var linkedDraft = await client.PostAsJsonAsync($"{Prefix}/repositories/{repo.Id}/intents?workspaceId={workspace}",
+            new WriteIntent("Link by number", "Review from live PR", "main", new IntentDefinition(["src/**"]),
+                PullRequestNumber: projected.Number), ResponseJson);
+        linkedDraft.EnsureSuccessStatusCode();
+        Assert.Equal(projected.Id, (await linkedDraft.Content.ReadFromJsonAsync<IntentView>(ResponseJson))!.PullRequestId);
+        using var draftPull = await client.PostAsJsonAsync($"{Prefix}/repositories/{repo.Id}/intents?workspaceId={workspace}",
+            new WriteIntent("Ineligible", "Draft PR is ineligible", "main", new IntentDefinition(["src/**"]),
+                PullRequestNumber: 2), ResponseJson);
+        Assert.Equal(HttpStatusCode.Conflict, draftPull.StatusCode);
         using var approve = await client.PostAsync($"{Prefix}/intents/{intent.Id}/activate?workspaceId={workspace}", null);
         approve.EnsureSuccessStatusCode();
         Assert.Equal(IntentStatus.Active, (await approve.Content.ReadFromJsonAsync<IntentView>(ResponseJson))!.Status);

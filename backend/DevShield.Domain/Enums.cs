@@ -57,7 +57,8 @@ public enum IntentStatus
     Active = 1,
     Cancelled = 2,
     Superseded = 3,
-    Completed = 4
+    Completed = 4,
+    Archived = 5
 }
 
 public enum ProtectionRuleType

@@ -67,7 +67,8 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
         }
 
         var prefix = IntentPrefix(fullName);
-        var token = await IssueIntentTokenAsync(installationId, repositoryId, cancellationToken);
+        var token = await IssueIntentTokenAsync(installationId, repositoryId, cancellationToken,
+            includeActions: selectors.Length > 0);
         var reads = new IntentArtifactReader(this, prefix, token);
         foreach (var path in paths)
         {
@@ -186,8 +187,10 @@ public sealed partial class GitHubGateway : IIntentGitHubSource
         _ => "unverified"
     };
 
+    internal static string RecipeHash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
     private static bool MatchesRecipe(string expected, RuleArtifact artifact) =>
-        string.Equals(expected, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(artifact.Text!))),
+        string.Equals(expected, RecipeHash(artifact.Text!),
             StringComparison.OrdinalIgnoreCase);
 
     private async Task<string> IssueIntentTokenAsync(long installation, long repository, CancellationToken cancellationToken,

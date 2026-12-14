@@ -24,6 +24,7 @@
 | Phase 1 demo blockers | Installation claiming, reinstall recovery, PR backfill and report fixes. [Hypotheses and verification](../codex-evidence/04-test/phase-1-demo-flows.md). |
 | Development tunnel and GitHub configuration | Verified a browser-style sign-in redirect through the API tunnel and added a diagnostic for the missing App client secret. [Checks and remaining setup](../codex-evidence/04-test/github-tunnel.md). |
 | Existing installation callback | Identified a rejected GitHub App client pair. Added specific recovery guidance and a local secret helper. [Verification and live test boundary](../codex-evidence/04-test/installation-callback.md). |
+| Guided intent registration | [Wizard, approval lifecycle and SmartStock sample](intent-registration.md). [Test and discovery evidence](../codex-evidence/04-test/intent-registration.md). |
 | Review and submission | Pending |
 
 The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.

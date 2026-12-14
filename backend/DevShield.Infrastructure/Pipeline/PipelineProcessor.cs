@@ -237,11 +237,19 @@ public sealed class PipelineProcessor(ApplicationDbContext database, IIntentGitH
             status = AnalysisStatus.Partial;
         }
 
+        var selectors = IntentEvaluator.EffectiveRules(inputs.Intent)
+            .Where(rule => rule.Spec.Type == ProtectionRuleType.RequiredRegressionTest ||
+                rule.Spec.Type == ProtectionRuleType.BehaviourAssertion && rule.Spec.Assertion == "test")
+            .Select(rule => rule.Spec.Test!).Distinct().ToArray();
+        var regression = selectors.Length == 0 ? "Not configured" :
+            status == AnalysisStatus.Cancelled || evaluation is null ? "Not verified" :
+            selectors.Any(s => evaluation.Tests.GetValueOrDefault(s)?.Status == "fail") ? "Failed" :
+            selectors.All(s => evaluation.Tests.GetValueOrDefault(s)?.Status == "pass") ? "Passed" : "Not verified";
         run.PipelineRiskLevel = (int)risk.Level;
         run.IntentVerdict = risk.Verdict(status);
         run.PipelineSummaryJson = JsonSerializer.Serialize(new PipelineSummary(risk, run.IntentVerdict,
             status == AnalysisStatus.Cancelled ? "Cancelled" : impact is null ? "Unavailable" :
-            impact.Coverage.Length == 0 ? "Complete" : "Partial", coverage), PipelineQueue.Json);
+            impact.Coverage.Length == 0 ? "Complete" : "Partial", coverage, regression), PipelineQueue.Json);
         run.Status = status;
         run.PipelineProgress = 100;
         run.FinishedAtUtc = time.GetUtcNow();

@@ -164,7 +164,7 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
                     || string.IsNullOrWhiteSpace(row.Head.Sha))
                     throw new GitHubUnavailableException("Invalid pull request metadata.");
                 result[row.Number] = new GitHubPullInfo(row.Number, row.Title, row.State, row.Head.Repo?.Id,
-                    row.Base.Sha, row.Head.Sha, row.Base.Ref, row.Draft);
+                    row.Base.Sha, row.Head.Sha, row.Base.Ref, row.Draft, row.User?.Login, row.Head.Ref);
             }
             if (!HasNextPage(response)) return result.Values.ToArray();
         }
@@ -189,7 +189,7 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
         }
 
         return new GitHubPullInfo(pull.Number, pull.Title, pull.State, pull.Head.Repo?.Id, pull.Base.Sha, pull.Head.Sha,
-            pull.Base.Ref, pull.Draft);
+            pull.Base.Ref, pull.Draft, pull.User?.Login, pull.Head.Ref);
     }
 
     private sealed record InstallationPage(Installation[] Installations);
@@ -388,6 +388,6 @@ public sealed partial class GitHubGateway(IHttpClientFactory clients, IConfigura
     private sealed record RepositoryPage(List<RepositoryItem> Repositories);
     private sealed record RepositoryItem(long Id, [property: JsonPropertyName("full_name")] string FullName,
         [property: JsonPropertyName("default_branch")] string DefaultBranch, bool Private);
-    private sealed record Pull(int Number, string Title, string State, PullRef Base, PullRef Head, bool Draft);
+    private sealed record Pull(int Number, string Title, string State, PullRef Base, PullRef Head, bool Draft, Account? User);
     private sealed record PullRef(string Sha, Account? Repo, string? Ref);
 }

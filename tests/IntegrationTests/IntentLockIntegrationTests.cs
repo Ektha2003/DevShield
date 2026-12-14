@@ -12,6 +12,13 @@ namespace DevShield.IntegrationTests;
 
 public sealed class IntentLockIntegrationTests
 {
+    private sealed class Approval : IIntentApproval
+    {
+        public Task<GitHubPullInfo> ReviewAsync(Guid user, Guid workspace, Guid repository, int number,
+            string branch, IntentDefinition? definition, CancellationToken token) =>
+            Task.FromResult(new GitHubPullInfo(number, "Checkout", "open", 701, new string('a', 40), new string('b', 40), branch));
+    }
+
     [PostgreSqlFact]
     public async Task VersionsAndApprovesIntentPersistsFindingAndAuditsHeadBoundOverride()
     {
@@ -46,7 +53,7 @@ public sealed class IntentLockIntegrationTests
         await using var scope = container.CreateAsyncScope();
         var catalog = scope.ServiceProvider.GetRequiredService<IRepositoryCatalogService>();
         var queue = new IntentRunQueue(database, catalog, TimeProvider.System);
-        var policies = new IntentPolicyService(database, catalog, queue, TimeProvider.System);
+        var policies = new IntentPolicyService(database, catalog, queue, TimeProvider.System, new Approval());
         var processor = new IntentRunProcessor(database, new FixtureComparison(), new IntentEvaluator(), TimeProvider.System,
             NullLogger<IntentRunProcessor>.Instance);
 
@@ -54,6 +61,12 @@ public sealed class IntentLockIntegrationTests
         var initial = (await policies.WriteIntentAsync(author.Id, workspace.Id, repository.Id, null, request, default))!;
         Assert.Equal(IntentStatus.Draft, initial.Status);
         Assert.Equal(42, initial.IssueNumber);
+        var unlinked = (await policies.WriteIntentAsync(author.Id, workspace.Id, repository.Id, null,
+            request with { IssueNumber = null }, default))!;
+        await Assert.ThrowsAsync<IntentConflictException>(() =>
+            policies.ChangeStatusAsync(owner.Id, workspace.Id, unlinked.Id, IntentStatus.Active, default));
+        Assert.Equal(IntentStatus.Archived, (await policies.ChangeStatusAsync(author.Id, workspace.Id,
+            unlinked.Id, IntentStatus.Archived, default))!.Status);
         var linked = (await policies.LinkAsync(author.Id, workspace.Id, initial.Id, pull.Id, default))!;
         Assert.Equal(initial.IntentId, linked.IntentId);
         Assert.Equal(2, linked.Version);
@@ -62,6 +75,10 @@ public sealed class IntentLockIntegrationTests
         Assert.Equal(owner.Id, approved.ApprovedBy);
         Assert.Equal(IntentStatus.Active, approved.Status);
 
+        var proposal = (await policies.WriteIntentAsync(author.Id, workspace.Id, repository.Id, approved.Id,
+            request with { Definition = new IntentDefinition(["**"]) }, default))!;
+        Assert.Equal(IntentStatus.Draft, proposal.Status);
+        Assert.Equal(IntentStatus.Active, (await policies.GetIntentAsync(owner.Id, workspace.Id, approved.Id, default))!.Status);
         var runId = Assert.Single(await processor.DueAsync(default));
         await processor.ProcessAsync(runId, default);
         var run = (await queue.GetAsync(author.Id, workspace.Id, runId, default))!;
@@ -96,6 +113,15 @@ public sealed class IntentLockIntegrationTests
         Assert.Single((await policies.ListRulesAsync(author.Id, workspace.Id, repository.Id, default))!);
         Assert.NotNull(await policies.WriteRuleAsync(owner.Id, workspace.Id, Guid.Empty, rule.Id, null, default));
         Assert.Empty((await policies.ListRulesAsync(owner.Id, workspace.Id, repository.Id, default))!);
+        await policies.ChangeStatusAsync(author.Id, workspace.Id, proposal.Id, IntentStatus.Archived, default);
+        var replacement = (await policies.WriteIntentAsync(author.Id, workspace.Id, repository.Id, approved.Id,
+            request, default))!;
+        Assert.Equal(proposal.Version + 1, replacement.Version);
+        await policies.ChangeStatusAsync(owner.Id, workspace.Id, replacement.Id, IntentStatus.Active, default);
+        Assert.Equal(IntentStatus.Superseded, (await policies.GetIntentAsync(author.Id, workspace.Id, approved.Id, default))!.Status);
+        await policies.ChangeStatusAsync(owner.Id, workspace.Id, replacement.Id, IntentStatus.Completed, default);
+        Assert.Equal(IntentStatus.Archived, (await policies.ChangeStatusAsync(owner.Id, workspace.Id,
+            replacement.Id, IntentStatus.Archived, default))!.Status);
     }
 
     private sealed class FixtureComparison : IIntentGitHubSource

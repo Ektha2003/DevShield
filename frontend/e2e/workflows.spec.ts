@@ -17,11 +17,17 @@ async function workspace(page:Page, handle:(route:Route,path:string)=>Promise<vo
   })
 }
 
-test('create an intent linked to a PR and retain the selected repository',async ({page})=>{
+test('intent wizard requires explicit suggestions and saves discovered verification selectors',async ({page})=>{
   let submitted: Record<string,unknown> | undefined
+  const workflow = {id:34,name:'CI',path:'.github/workflows/test.yml',state:'active'}
+  const sha = '1'.repeat(64)
   await workspace(page,async(route,path)=>{
     if(path.endsWith('/repositories'))return route.fulfill({json:{items:[repository],nextCursor:null}})
-    if(path.endsWith('/pull-requests'))return route.fulfill({json:[{id:pull,number:12,title:'Fix tax',targetBranch:'develop'}]})
+    if(path.endsWith('/options'))return route.fulfill({json:{defaultBranch:'main',branches:['main','release'],workflows:[workflow],
+      pulls:[{number:12,title:'Fix tax',targetBranch:'release',headSha:'def',sourceBranch:'feature',author:'dev',eligible:true,status:'open'}]}})
+    if(path.endsWith('/tree'))return route.fulfill({json:{commitSha:'abc',files:['src/Tax.cs','src/Auth.cs','openapi.yaml'],contracts:[{method:'GET',route:'/tax',path:'openapi.yaml'}]}})
+    if(path.endsWith('/changes'))return route.fulfill({json:{complete:true,headSha:'def',paths:['src/Tax.cs','src/Auth.cs']}})
+    if(path.endsWith('/workflow'))return route.fulfill({json:{commitSha:'abc',recipeSha256:sha,jobs:['Verify'],artifactPrefixes:['results'],runId:45}})
     if(path.endsWith('/intents')&&route.request().method()==='POST'){
       submitted=route.request().postDataJSON()
       return route.fulfill({json:{id:'intent'}})
@@ -32,20 +38,91 @@ test('create an intent linked to a PR and retain the selected repository',async 
   await page.getByRole('combobox',{name:'Repository',exact:true}).selectOption(repo)
   await page.getByLabel('Title',{exact:true}).fill('Fix checkout tax')
   await page.getByLabel('Description').fill('Update the checkout calculation')
-  await page.getByLabel(/Allowed paths/).fill('src/**')
-  await page.getByRole('button',{name:'Save draft'}).click()
-  await expect(page.getByRole('alert')).toContainText('Select a pull request')
-  await page.getByRole('combobox',{name:'Pull request',exact:true}).selectOption(pull)
+  await page.getByLabel('Expected behaviour').fill('Display local tax')
+  await page.getByLabel('Pull request',{exact:true}).selectOption('12')
+  await expect(page.getByLabel('Target branch')).toHaveValue('release')
+  const next=page.getByRole('button',{name:'Continue'})
+  await next.click()
+  await expect(page.getByLabel('Allow src/Tax.cs')).not.toBeChecked()
+  await next.click()
+  await expect(page.getByRole('alert')).toContainText('Add at least one allowed path')
+  await page.getByLabel('Allow src/Tax.cs').check()
+  await next.click()
+  await page.getByLabel('Expand src').click()
+  await page.getByLabel('src/Auth.cs',{exact:true}).check()
+  await page.getByLabel('Select all 1 listed operations').check()
+  await page.getByLabel('GitHub Actions workflow').selectOption('34')
+  await page.getByLabel('Required job').selectOption('Verify')
+  await page.getByLabel('Result artifact prefix').selectOption('results')
+  await page.getByRole('button',{name:'Require job'}).click()
+  await next.click()
   await page.getByRole('button',{name:'Save draft'}).click()
   await expect(page).toHaveURL(new RegExp('/app/intents\\?repositoryId='+repo))
-  expect(submitted).toMatchObject({pullRequestId:pull,targetBranch:'develop',definition:{allowedPaths:['src/**']}})
+  expect(submitted).toMatchObject({pullRequestNumber:12,targetBranch:'release',definition:{allowedPaths:['src/Tax.cs'],protectedPaths:['src/Auth.cs'],
+    expectedBehaviour:'Display local tax',protectedContracts:[{method:'GET',selector:'/tax',path:'openapi.yaml'}],
+    requiredTests:[{workflowId:34,workflowPath:workflow.path,job:'Verify',artifactName:'results',recipeSha256:sha}]}})
 })
 
-test('a preselected repository uses its default branch for an issue-linked intent',async({page})=>{
-  await workspace(page,async(route,path)=>route.fulfill({json:path.endsWith('/repositories') ? {items:[repository],nextCursor:null} : []}))
+test('register an unlinked draft and preview folder scope on the GitHub default branch',async({page})=>{
+  let saved: unknown
+  await workspace(page,async(route,path)=>{
+    if(path.endsWith('/repositories'))return route.fulfill({json:{items:[repository],nextCursor:null}})
+    if(path.endsWith('/options'))return route.fulfill({json:{defaultBranch:'release',branches:['release'],pulls:[],workflows:[]}})
+    if(path.endsWith('/tree'))return route.fulfill({json:{files:['src/Auth.cs','src/Tax.cs'],contracts:[],commitSha:'def'}})
+    if(path.endsWith('/intents') && route.request().method()==='POST'){
+      saved=route.request().postDataJSON()
+      return route.fulfill({json:{id:'saved'}})
+    }
+    return route.fulfill({json:[]})
+  })
   await page.goto('/app/intents/new?repositoryId='+repo)
-  await expect(page.getByRole('combobox',{name:'Repository',exact:true})).toHaveValue(repo)
-  await expect(page.getByRole('textbox',{name:'Target branch'})).toHaveValue('develop')
+  await expect(page.getByLabel('Target branch')).toHaveValue('release')
+  await page.getByLabel('Title',{exact:true}).fill('Review tax')
+  await page.getByLabel('Description').fill('Review tax calculations')
+  const next=page.getByRole('button',{name:'Continue'})
+  await next.click()
+  await page.getByLabel('src/**',{exact:true}).check()
+  await expect(page.getByText(/2 matches/)).toBeVisible()
+  await next.click()
+  await page.getByLabel('Search Protected paths').fill('Auth')
+  await page.getByLabel('src/Auth.cs',{exact:true}).check()
+  await expect(page.getByText(/protection wins/)).toBeVisible()
+  await expect(page.getByText('Not configured',{exact:true})).toBeVisible()
+  await next.click()
+  await page.getByRole('button',{name:'Save draft'}).click()
+  await expect.poll(()=>saved).toMatchObject({pullRequestId:null,issueNumber:null,targetBranch:'release',definition:{allowedPaths:['src/**'],protectedPaths:['src/Auth.cs']}})
+})
+
+test('mobile review of an active version preserves its protected rules and test baseline',async({page})=>{
+  const hash = 'b'.repeat(64)
+  const definition = {
+    allowedPaths:['src/**'],protectedPaths:['src/Auth.cs'],
+    protectedContracts:[{method:'GET',selector:'/tax',path:'openapi.yaml',type:'ProtectedApiContract',severity:'Critical'}],
+    requiredTests:[{workflowId:34,workflowPath:'.github/workflows/test.yml',recipeSha256:hash,job:'Verify',artifactName:null}],
+    behaviourAssertions:[{type:'BehaviourAssertion',assertion:'json-equals',path:'config.json',selector:'/mode',expected:true}],
+  }
+  let saved:unknown
+  await page.setViewportSize({width:390,height:844})
+  await workspace(page,async(route,path)=>{
+    if(path.endsWith('/repositories'))return route.fulfill({json:{items:[repository],nextCursor:null}})
+    if(path.endsWith('/options'))return route.fulfill({json:{defaultBranch:'main',branches:['main'],pulls:[],workflows:[]}})
+    if(path.endsWith('/tree'))return route.fulfill({json:{commitSha:'abc',files:['src/Auth.cs'],contracts:[]}})
+    if(path.endsWith('/intents/revision')){
+      if(route.request().method()==='PUT') saved=route.request().postDataJSON()
+      return route.fulfill({json:{id:'revision',repositoryId:repo,pullRequestId:pull,status:'Active',version:2,
+        title:'Tax change',description:'Preserve existing policy',targetBranch:'release',definition}})
+    }
+    if(path.endsWith('/pull-requests/'+pull))return route.fulfill({json:{id:pull,number:5}})
+    return route.fulfill({json:[]})
+  })
+  await page.goto('/app/intents/revision/edit')
+  await expect(page.getByText(/Version 2 remains active/)).toBeVisible()
+  await page.getByLabel('Title',{exact:true}).fill('Clarify tax change')
+  for(let i=0;i<3;i++)await page.getByRole('button',{name:'Continue'}).click()
+  await expect(page.getByRole('button',{name:'Save new version'})).toBeVisible()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.getByRole('button',{name:'Save new version'}).click()
+  await expect.poll(()=>saved).toMatchObject({pullRequestId:pull,title:'Clarify tax change',targetBranch:'release',definition})
 })
 
 test('graph search and impact filters keep intermediate nodes and theme labels readable',async({page})=>{
@@ -190,7 +267,7 @@ test('owner links an existing installation, connects a repository and reviews it
   await page.getByRole('link',{name:'Pull requests',exact:true}).click()
   await page.getByRole('button',{name:'Analyze',exact:true}).click()
   await expect(page.getByText('High risk',{exact:true})).toHaveClass(/badge tone-high/)
-  await expect(page.getByText('Blocked by confirmed violations')).toBeVisible()
+  await expect(page.getByText('Confirmed policy violations')).toBeVisible()
   await expect(page.getByText('Loading findings')).toBeVisible()
   releaseFindings()
   await expect(page.getByText('Findings could not be loaded.')).toBeVisible()

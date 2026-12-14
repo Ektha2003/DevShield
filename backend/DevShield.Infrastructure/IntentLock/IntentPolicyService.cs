@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DevShield.Infrastructure.IntentLock;
 
 public sealed class IntentPolicyService(ApplicationDbContext database, IRepositoryCatalogService catalog,
-    IntentRunQueue queue, TimeProvider time, PipelineQueue? pipeline = null)
+    IntentRunQueue queue, TimeProvider time, IIntentApproval approval, PipelineQueue? pipeline = null)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -89,6 +89,9 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
             return null;
         }
 
+        var fetchedAt = time.GetUtcNow();
+        var remote = value.PullRequestNumber is int number
+            ? await approval.ReviewAsync(user, workspace, repo, number, value.TargetBranch, null, token) : null;
         await using var transaction = await database.Database.BeginTransactionAsync(token);
         await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repo), token);
         if (!await HasAccessAsync(user, workspace, repo, false, token))
@@ -99,24 +102,43 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
         var previous = previousId is Guid prior ? await FindIntentAsync(workspace, prior, token) : null;
         if (previous is not null)
         {
-            await RequireLatestAsync(previous, token);
-            await RequireAuthorOrReviewerAsync(user, previous, token);
-            if (previous.Status is IntentStatus.Completed)
+            if (previous.Status == IntentStatus.Active)
             {
-                throw new IntentConflictException("A completed intent is read-only.");
+                if (await database.DevelopmentIntents.AnyAsync(i => i.WorkspaceId == workspace && i.RepositoryId == repo &&
+                    i.IntentKey == previous.IntentKey && i.Status == IntentStatus.Draft, token))
+                    throw new IntentConflictException("Edit the pending draft or archive it first.");
+            }
+            else await RequireLatestAsync(previous, token);
+            await RequireAuthorOrReviewerAsync(user, previous, token);
+            if (previous.Status is not (IntentStatus.Draft or IntentStatus.Active))
+            {
+                throw new IntentConflictException("This revision is read-only.");
             }
         }
 
         var pull = value.PullRequestId ?? previous?.PullRequestId;
-        if (pull is null && value.IssueNumber is null)
+        if (remote is not null)
         {
-            throw new IntentValidationException("Link a GitHub issue or a DevShield pull request.");
+            var existing = await database.PullRequests.SingleOrDefaultAsync(p => p.WorkspaceId == workspace &&
+                p.RepositoryId == repo && p.Number == remote.Number, token);
+            if (existing is null)
+            {
+                existing = new PullRequest { WorkspaceId = workspace, RepositoryId = repo, Number = remote.Number,
+                    Title = remote.Title, BaseSha = remote.BaseSha, HeadSha = remote.HeadSha, BaseBranch = remote.BaseBranch };
+                database.PullRequests.Add(existing);
+            }
+            else if (existing.UpdatedAtUtc > fetchedAt || existing.ClosedAtUtc is not null ||
+                existing.BaseBranch != remote.BaseBranch || existing.BaseSha != remote.BaseSha || existing.HeadSha != remote.HeadSha)
+                throw new IntentConflictException("The pull request changed. Sync it from GitHub and retry.");
+            pull = existing.Id;
         }
-
-        await ValidatePullAsync(workspace, repo, pull, token);
+        else await ValidatePullAsync(workspace, repo, pull, token);
         var row = NewVersion(workspace, repo, user, previous, value, pull);
-        var wasActive = previous?.Status == IntentStatus.Active;
-        if (previous?.Status is IntentStatus.Draft or IntentStatus.Active)
+        if (previous?.Status == IntentStatus.Active)
+            row.Revision = 1 + await database.DevelopmentIntents.Where(i => i.WorkspaceId == workspace &&
+                i.RepositoryId == repo && i.IntentKey == previous.IntentKey).MaxAsync(i => i.Revision, token);
+        // A proposed edit cannot remove the currently approved policy.
+        if (previous?.Status == IntentStatus.Draft)
         {
             previous.Status = IntentStatus.Superseded;
             Audit(user, workspace, repo, previous.Id, "intent.superseded", new { replacement = row.Id });
@@ -125,13 +147,6 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
         database.DevelopmentIntents.Add(row);
         Audit(user, workspace, repo, row.Id, "intent.version", new { row.IntentKey, row.Revision, row.PullRequestId });
         await database.SaveChangesAsync(token);
-        if (wasActive && previous?.PullRequestId is Guid previousPull &&
-            await FindPullAsync(workspace, repo, previousPull, token) is { ClosedAtUtc: null } activePull)
-        {
-            await QueuePolicyChangeAsync(activePull, token);
-            await database.SaveChangesAsync(token);
-        }
-
         await transaction.CommitAsync(token);
         return ToIntent(row);
     }
@@ -154,8 +169,11 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
             throw new IntentConflictException("Update the legacy intent with a supported definition first.");
         }
 
+        var selected = await FindPullAsync(workspace, old.RepositoryId, pull, token);
+        if (selected is not { ClosedAtUtc: null, BaseBranch: { } branch })
+            throw new IntentConflictException("Select an open pull request with a known target.");
         return await WriteIntentAsync(user, workspace, old.RepositoryId, id,
-            new WriteIntent(old.Title, old.Description, old.TargetBranch, old.Definition, pull, old.IssueNumber), token);
+            new WriteIntent(old.Title, old.Description, branch, old.Definition, pull, old.IssueNumber), token);
     }
 
     public async Task<IntentView?> ChangeStatusAsync(Guid user, Guid workspace, Guid id, IntentStatus status,
@@ -169,6 +187,18 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
             return null;
         }
 
+        GitHubPullInfo? reviewed = null;
+        if (status == IntentStatus.Active && initial.Status != status)
+        {
+            if (initial.Status != IntentStatus.Draft || initial.PullRequestId is not Guid linked ||
+                await database.PullRequests.AsNoTracking().SingleOrDefaultAsync(p => p.WorkspaceId == workspace &&
+                    p.RepositoryId == initial.RepositoryId && p.Id == linked, token) is not { ClosedAtUtc: null } candidate ||
+                ToIntent(initial).Definition is not { } definition)
+                throw new IntentConflictException("Link an eligible open PR before activation.");
+            IntentValidation.Validate(new WriteIntent(initial.Title!, initial.Rationale, initial.TargetBranch!, definition, linked, initial.IssueNumber));
+            reviewed = await approval.ReviewAsync(user, workspace, initial.RepositoryId, candidate.Number,
+                initial.TargetBranch!, definition, token);
+        }
         await using var transaction = await database.Database.BeginTransactionAsync(token);
         await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(initial.RepositoryId), token);
         if (!await HasAccessAsync(user, workspace, initial.RepositoryId,
@@ -189,9 +219,10 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
         {
             await RequireLatestAsync(row, token);
             if (row.Status != IntentStatus.Draft || row.DefinitionJson is null || pull is null ||
-                pull.ClosedAtUtc is not null || !string.Equals(row.TargetBranch, pull.BaseBranch, StringComparison.Ordinal))
+                pull.ClosedAtUtc is not null || reviewed is null || reviewed.HeadSha != pull.HeadSha ||
+                reviewed.BaseSha != pull.BaseSha || !string.Equals(row.TargetBranch, pull.BaseBranch, StringComparison.Ordinal))
             {
-                throw new IntentConflictException("Activate a current draft linked to an open PR on its target branch.");
+                throw new IntentConflictException("Sync the pull request and activate a current draft targeting its base branch.");
             }
 
             var previous = await database.DevelopmentIntents.Where(item => item.WorkspaceId == workspace &&
@@ -213,6 +244,12 @@ public sealed class IntentPolicyService(ApplicationDbContext database, IReposito
         else if (status == IntentStatus.Completed && row.Status != IntentStatus.Active)
         {
             throw new IntentConflictException("Only an active intent can be completed.");
+        }
+        else if (status == IntentStatus.Archived)
+        {
+            await RequireAuthorOrReviewerAsync(user, row, token);
+            if (row.Status is not (IntentStatus.Draft or IntentStatus.Completed or IntentStatus.Cancelled))
+                throw new IntentConflictException("Complete an active intent before archiving it.");
         }
         else if (status == IntentStatus.Cancelled)
         {

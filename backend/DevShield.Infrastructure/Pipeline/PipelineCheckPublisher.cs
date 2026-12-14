@@ -100,8 +100,9 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
         var summary = ambiguous ? "Multiple open pull requests share this commit. Required verification needs a separate head per pull request." :
             running ? "DevShield is evaluating the approved intent, change impact, and required regression evidence." :
             risk is null ? $"Analysis {run.Status}. Required verification is incomplete." :
-            $"Analysis {run.Status}. IntentLock {risk.Verdict(run.Status)}. Risk {risk.Level}. Confirmed violations {risk.Confirmed}. Potential impacts {risk.Potential}. " +
+            $"Analysis {run.Status}. IntentLock {(risk.HasRequiredViolation ? "violations found" : risk.Verdict(run.Status))}. Risk {risk.Level}. Confirmed violations {risk.Confirmed}. Potential impacts {risk.Potential}. " +
             $"Informational findings {risk.Informational}. Incomplete findings {risk.Incomplete}. " +
+            $"Trusted tests {report.Summary?.RegressionStatus ?? "Not verified"}. " +
             $"Required verification {(risk.RequiredVerificationPassed ? "passed" : risk.RequiredVerificationComplete ? "failed" : "incomplete")}.";
         if (risk is not null && !ambiguous && !running)
         {

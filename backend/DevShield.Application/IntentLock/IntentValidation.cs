@@ -1,4 +1,4 @@
-using System.Text;
+using System.IO.Enumeration;
 using System.Text.RegularExpressions;
 using DevShield.Application.Scanning;
 using DevShield.Domain;
@@ -12,7 +12,8 @@ public static class IntentValidation
         RequireText(value.Title, 160);
         RequireText(value.Description, 4000);
         RequireText(value.TargetBranch, 255);
-        if (value.IssueNumber is <= 0 || value.PullRequestId == Guid.Empty || value.Definition is null)
+        if (value.PullRequestNumber is <= 0 || (value.PullRequestNumber.HasValue && value.PullRequestId.HasValue) ||
+            value.IssueNumber is <= 0 || value.PullRequestId == Guid.Empty || value.Definition is null)
         {
             throw new IntentValidationException("Provide valid issue and pull request references and an intent definition.");
         }
@@ -23,8 +24,12 @@ public static class IntentValidation
             throw new IntentValidationException("Configure 1–100 allowed path patterns.");
         }
 
+        if (definition.ExpectedBehaviour?.Length > 4000 || definition.PreserveBehaviour?.Length > 4000)
+            throw new IntentValidationException("Behaviour descriptions are limited to 4000 characters each.");
         ValidateCount(definition.ProtectedPaths?.Length, 100);
-        ValidateCount(definition.ProtectedContracts?.Length, 20);
+        if (definition.AllowedPaths.Intersect(definition.ProtectedPaths ?? [], StringComparer.Ordinal).Any())
+            throw new IntentValidationException("Remove identical allowed and protected patterns. Protection takes precedence.");
+        ValidateCount(definition.ProtectedContracts?.Length, 200);
         ValidateCount(definition.RequiredTests?.Length, 20);
         ValidateCount(definition.BehaviourAssertions?.Length, 20);
         foreach (var pattern in definition.AllowedPaths.Concat(definition.ProtectedPaths ?? []))
@@ -153,7 +158,7 @@ public static class IntentValidation
     public static bool CanonicalPath(string? value) =>
         ScanFileSelection.SafePath(value ?? "") && !value!.StartsWith('/');
 
-    public static Regex Glob(string? pattern)
+    public static PathGlob Glob(string? pattern)
     {
         if (!CanonicalPath(pattern) || pattern!.Length > 512 || pattern.Count(character => character is '*' or '?') > 48)
         {
@@ -161,34 +166,49 @@ public static class IntentValidation
         }
 
         var parts = pattern.Split('/');
-        var regex = new StringBuilder("\\A");
-        for (var index = 0; index < parts.Length; index++)
+        if (parts.Any(part => part != "**" && part.Contains("**", StringComparison.Ordinal)))
+            throw new IntentValidationException("Double-star must occupy a complete path segment.");
+
+        // A terminal slash-star-star selects descendants only. Mirror the browser preview.
+        if (parts[^1] == "**" && parts.Any(part => part != "**"))
+            parts = [.. parts[..^1], "?*", "**"];
+        return new PathGlob(parts);
+    }
+
+    public sealed class PathGlob
+    {
+        private readonly string[] parts;
+        internal PathGlob(string[] parts) => this.parts = parts;
+
+        public bool IsMatch(string path)
         {
-            var part = parts[index];
-            if (part == "**")
+            if (path.Length is 0 or > 1000) return false;
+            var segments = path.Split('/');
+            int pattern = 0, segment = 0, fallback = -1, resume = 0;
+            // Only the most recent recursive wildcard needs a retry position.
+            while (segment < segments.Length)
             {
-                regex.Append(index == parts.Length - 1 ? ".*" : "(?:[^/]+/)*");
-                continue;
+                if (pattern < parts.Length && parts[pattern] == "**")
+                {
+                    fallback = pattern++;
+                    resume = segment;
+                }
+                else if (pattern < parts.Length &&
+                    FileSystemName.MatchesSimpleExpression(parts[pattern], segments[segment], ignoreCase: false))
+                {
+                    pattern++;
+                    segment++;
+                }
+                else if (fallback >= 0)
+                {
+                    pattern = fallback + 1;
+                    segment = ++resume;
+                }
+                else return false;
             }
-
-            if (part.Contains("**", StringComparison.Ordinal))
-            {
-                throw new IntentValidationException("Double-star must occupy a complete path segment.");
-            }
-
-            foreach (var character in part)
-            {
-                regex.Append(character switch { '*' => "[^/]*", '?' => "[^/]", _ => Regex.Escape(character.ToString()) });
-            }
-
-            if (index != parts.Length - 1)
-            {
-                regex.Append('/');
-            }
+            while (pattern < parts.Length && parts[pattern] == "**") pattern++;
+            return pattern == parts.Length;
         }
-
-        return new Regex(regex.Append("\\z").ToString(), RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
-            TimeSpan.FromMilliseconds(100));
     }
 
     private static void RequireArtifact(string? path, params string[] extensions)

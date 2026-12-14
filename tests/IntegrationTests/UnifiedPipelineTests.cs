@@ -45,6 +45,7 @@ public sealed class UnifiedPipelineTests
         Assert.Equal(RiskLevel.High, run.RiskLevel);
         Assert.True(run.Summary!.Risk.RequiredVerificationComplete);
         Assert.False(run.Summary.Risk.RequiredVerificationPassed);
+        Assert.Equal("Passed", run.Summary.RegressionStatus);
         Assert.Equal(1, fixture.Remote.Compared);
         Assert.Equal(2, fixture.Remote.Checks.Count);
         Assert.Equal("in_progress", fixture.Remote.Checks.First().Status);
@@ -142,6 +143,18 @@ public sealed class UnifiedPipelineTests
     }
 
     [PostgreSqlFact]
+    public async Task UnconfiguredTestsStaySeparateFromPolicyVerdict()
+    {
+        await using var fixture = await Fixture.CreateAsync(configureTests: false);
+        await using var scope = fixture.CreateScope();
+        var queued = (await Request(fixture, scope))!;
+        await scope.Processor.ProcessAsync(queued.Id, default);
+        var run = (await Result(scope, fixture, queued.Id))!;
+        Assert.Equal("Not configured", run.Summary!.RegressionStatus);
+        Assert.Contains("Trusted tests Not configured", fixture.Remote.Checks.Last().Summary);
+    }
+
+    [PostgreSqlFact]
     public async Task RemoteHeadChangePreventsPublicationBeforeWebhookProjection()
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -170,7 +183,7 @@ public sealed class UnifiedPipelineTests
         public Clock Clock { get; } = new();
         public RemoteFixture Remote { get; } = new();
 
-        public static async Task<Fixture> CreateAsync()
+        public static async Task<Fixture> CreateAsync(bool configureTests = true)
         {
             var connection = await PostgreSqlFoundationTests.CreateIsolatedSchemaAsync();
             await using var database = PostgreSqlFoundationTests.CreateContext(connection);
@@ -201,7 +214,7 @@ public sealed class UnifiedPipelineTests
                 Status = IntentStatus.Active, AuthorUserId = user.Id, ApprovedByUserId = user.Id,
                 ApprovedAtUtc = DateTimeOffset.UtcNow,
                 DefinitionJson = System.Text.Json.JsonSerializer.Serialize(new IntentDefinition(["Web/**"],
-                    RequiredTests: [Required]), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+                    RequiredTests: configureTests ? [Required] : []), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
             });
             foreach (var sha in new[] { Base, Head })
             {

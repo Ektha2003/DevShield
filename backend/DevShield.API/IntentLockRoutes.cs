@@ -15,6 +15,9 @@ internal static class IntentLockRoutes
     {
         services.AddSingleton<IntentEvaluator>();
         services.AddSingleton<IIntentGitHubSource>(provider => provider.GetRequiredService<GitHubGateway>());
+        services.AddSingleton<IIntentDiscovery>(provider => provider.GetRequiredService<GitHubGateway>());
+        services.AddScoped<IntentDiscoveryService>();
+        services.AddScoped<IIntentApproval>(provider => provider.GetRequiredService<IntentDiscoveryService>());
         services.AddScoped<IntentPolicyService>();
         services.AddScoped<IntentRunQueue>();
         services.AddScoped<IntentRunProcessor>();
@@ -36,6 +39,26 @@ internal static class IntentLockRoutes
             return await next(invocation);
         });
 
+        var discovery = api.MapGroup("/repositories/{id:guid}/intent-discovery");
+        discovery.MapGet("/options", async (Guid id, Guid workspaceId, ClaimsPrincipal user,
+            IntentDiscoveryService service, CancellationToken token) =>
+            Found(await service.ReadAsync(Subject(user), workspaceId, id,
+                (source, repo, ct) => source.OptionsAsync(repo, ct), token))).Produces<IntentOptions>();
+        discovery.MapGet("/tree", async (Guid id, Guid workspaceId, string branch, ClaimsPrincipal user,
+            IntentDiscoveryService service, CancellationToken token) =>
+            Found(await service.ReadAsync(Subject(user), workspaceId, id,
+                (source, repo, ct) => source.TreeAsync(repo, branch, ct), token))).Produces<IntentTree>();
+        discovery.MapGet("/changes", async (Guid id, Guid workspaceId, int number, ClaimsPrincipal user,
+            IntentDiscoveryService service, CancellationToken token) =>
+            Found(await service.ReadAsync(Subject(user), workspaceId, id,
+                (_, repo, ct) => service.ChangesAsync(repo, number, ct), token))).Produces<IntentChanges>();
+        discovery.MapGet("/workflow", async (Guid id, Guid workspaceId, string branch, long workflowId, ClaimsPrincipal user,
+            IntentDiscoveryService service, CancellationToken token) =>
+            Found(await service.ReadAsync(Subject(user), workspaceId, id,
+                (source, repo, ct) => source.WorkflowAsync(repo, branch, workflowId, ct), token))).Produces<WorkflowBaseline>();
+        api.MapPost("/intents/{id:guid}/archive", async (Guid id, Guid workspaceId, ClaimsPrincipal user,
+            IntentPolicyService policy, CancellationToken token) =>
+            Found(await policy.ChangeStatusAsync(Subject(user), workspaceId, id, IntentStatus.Archived, token))).Produces<IntentView>();
         api.MapGet("/repositories/{id:guid}/intents", ListIntents).Produces<IntentView[]>();
         api.MapGet("/repositories/{id:guid}/pull-requests", ListPulls).Produces<IntentPullView[]>();
         api.MapPost("/repositories/{id:guid}/intents", CreateIntent).Produces<IntentView>();
