@@ -27,6 +27,60 @@ public sealed class UnifiedPipelineTests
         "Regression", "regression-report");
 
     [PostgreSqlFact]
+    public async Task LinkingAndApprovingDraftAutomaticallyPublishesCombinedEvidenceForReviewedHead()
+    {
+        await using var fixture = await Fixture.CreateAsync(seedIntent: false);
+        await using var scope = fixture.CreateScope();
+        var db = scope.Database;
+        var repo = (await db.Repositories.SingleAsync()).Id;
+        var catalog = scope.Scope.ServiceProvider.GetRequiredService<IRepositoryCatalogService>();
+        var review = new IntentDiscoveryService(db, fixture.Remote, fixture.Remote, fixture.Remote);
+        var policies = new IntentPolicyService(db, catalog, new IntentRunQueue(db, catalog, fixture.Clock),
+            fixture.Clock, review, scope.Queue);
+        var draft = (await policies.WriteIntentAsync(fixture.Owner, fixture.Workspace, repo, null,
+            new WriteIntent("Checkout feedback", "Limit the change to the web client.", "main",
+                new IntentDefinition(["web/Checkout.js"], ["openapi.json"])), default))!;
+        Assert.Null(draft.PullRequestId);
+        var linked = (await policies.LinkAsync(fixture.Owner, fixture.Workspace, draft.Id, fixture.Pull, default))!;
+        Assert.Equal(2, linked.Version);
+        Assert.Equal(fixture.Pull, linked.PullRequestId);
+        Assert.Equal(IntentStatus.Draft, linked.Status);
+
+        fixture.Remote.CurrentHead = Next;
+        await Assert.ThrowsAsync<IntentConflictException>(() => policies.ChangeStatusAsync(
+            fixture.Owner, fixture.Workspace, linked.Id, IntentStatus.Active, default));
+        Assert.Empty(await scope.Processor.DueAsync(default));
+        Assert.Empty(fixture.Remote.Checks);
+
+        fixture.Remote.CurrentHead = Head;
+        var active = (await policies.ChangeStatusAsync(fixture.Owner, fixture.Workspace, linked.Id,
+            IntentStatus.Active, default))!;
+        Assert.Equal(IntentStatus.Active, active.Status);
+        Assert.Equal(fixture.Owner, active.ApprovedBy);
+        await using var worker = fixture.CreateScope();
+        var id = Assert.Single(await worker.Processor.DueAsync(default));
+        await worker.Processor.ProcessAsync(id, default);
+        var report = (await Result(worker, fixture, id))!;
+        Assert.Equal(linked.Id, report.IntentVersionId);
+        Assert.Equal(Base, report.BaseSha);
+        Assert.Equal(Head, report.HeadSha);
+        Assert.Equal(AnalysisStatus.Completed, report.Status);
+        Assert.Equal("Published", report.CheckState);
+        var findings = (await worker.Queries.FindingsAsync(fixture.Owner, fixture.Workspace, id, null, 20, default))!.Items;
+        Assert.Contains(findings, f => f.Engine == "IntentLock" && f.Rule == "intent:scope" && f.DetectionStatus == "Confirmed");
+        Assert.Contains(findings, f => f.Engine == "CodeRipple" && f.Rule == "api:EndpointRemoved");
+        Assert.Collection(fixture.Remote.Checks,
+            start => Assert.Equal("in_progress", start.Status),
+            final =>
+            {
+                Assert.Equal("completed", final.Status);
+                Assert.Equal("failure", final.Conclusion);
+                Assert.Equal(Head, final.HeadSha);
+                Assert.Contains($"/app/analyses/{id}", final.ReportUrl);
+            });
+    }
+
+    [PostgreSqlFact]
     public async Task ConcurrentRequestsShareARunAndPublishConfirmedAndAdvisoryEvidence()
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -183,7 +237,7 @@ public sealed class UnifiedPipelineTests
         public Clock Clock { get; } = new();
         public RemoteFixture Remote { get; } = new();
 
-        public static async Task<Fixture> CreateAsync(bool configureTests = true)
+        public static async Task<Fixture> CreateAsync(bool configureTests = true, bool seedIntent = true)
         {
             var connection = await PostgreSqlFoundationTests.CreateIsolatedSchemaAsync();
             await using var database = PostgreSqlFoundationTests.CreateContext(connection);
@@ -207,7 +261,8 @@ public sealed class UnifiedPipelineTests
             database.AddRange(workspace, user, installation, repo, pull, new WorkspaceMember
             {
                 WorkspaceId = workspace.Id, UserId = user.Id, Role = WorkspaceRole.Owner
-            }, new DevelopmentIntent
+            });
+            if (seedIntent) database.Add(new DevelopmentIntent
             {
                 WorkspaceId = workspace.Id, RepositoryId = repo.Id, PullRequestId = pull.Id, IntentKey = Guid.NewGuid(),
                 Title = "Checkout", Rationale = "Change checkout logic", TargetBranch = "main", Revision = 1,
@@ -275,7 +330,7 @@ public sealed class UnifiedPipelineTests
     }
 
     private sealed class RemoteFixture : IGitHubGateway, IPipelineCheckGateway, IPipelineProgress,
-        IIntentGitHubSource, ICodeRippleSource, IRepositoryScanSource
+        IIntentGitHubSource, ICodeRippleSource, IRepositoryScanSource, IIntentDiscovery
     {
         private int compared;
         public int Compared => compared;
@@ -337,8 +392,18 @@ public sealed class UnifiedPipelineTests
                 new CheckedFile(new(ArtifactState.Present, """{"openapi":"3.0.3","paths":{"/checkout":{"post":{"responses":{"200":{}}}}}}"""),
                     new(ArtifactState.Present, """{"openapi":"3.0.3","paths":{}}"""))));
 
-        public Task<IReadOnlyList<GitHubPullInfo>> OpenPullsAsync(long installation, long repository,
+        public Task<IntentOptions> OptionsAsync(IntentRepository repo, CancellationToken token) => throw new NotSupportedException();
+        public Task<IntentTree> TreeAsync(IntentRepository repo, string branch, CancellationToken token) => throw new NotSupportedException();
+        public Task<WorkflowBaseline> WorkflowAsync(IntentRepository repo, string branch, long workflowId,
             CancellationToken token) => throw new NotSupportedException();
+        public Task ValidateBaselineAsync(IntentRepository repo, string sha, IntentDefinition definition, CancellationToken token)
+        {
+            Assert.Equal(Base, sha);
+            Assert.Equal(501, repo.Repository);
+            return Task.CompletedTask;
+        }
+        public async Task<IReadOnlyList<GitHubPullInfo>> OpenPullsAsync(long installation, long repository,
+            CancellationToken token) => [await PullAsync(installation, "fixture/shop", 1, token)];
         public Task<GitHubPullInfo> PullAsync(long installationId, string fullName, int number, CancellationToken token) =>
             Task.FromResult(new GitHubPullInfo(number, "Fixture", "open", 501, Base, CurrentHead, "main"));
         public Task<PinnedRepository> PinRevisionAsync(long installation, long repository, string commit, CancellationToken token) =>
