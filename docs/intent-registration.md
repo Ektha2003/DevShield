@@ -32,7 +32,7 @@ The existing write endpoint accepts either a local `pullRequestId` or a verified
 
 ## SmartStock example
 
-On 14 December 2026 the read-only inspection of [SmartStock at the observed revision](https://github.com/Ektha2003/SmartStock/tree/e9173c055fc0f5c5c1ef9e6c6dbed599d3a7d3e0) returned one branch, 212 files and C#, JavaScript, Python, HTML and CSS language entries. No open pull requests, Actions workflows or supported OpenAPI operations were returned. This example is a proposed unlinked draft. It was never submitted.
+On 14 December 2026 the read-only inspection of [SmartStock at the observed revision](https://github.com/Ektha2003/SmartStock/tree/e9173c055fc0f5c5c1ef9e6c6dbed599d3a7d3e0) returned one branch, 212 files and C#, JavaScript, Python, HTML and CSS language entries. No open pull requests, Actions workflows or supported OpenAPI operations were returned. The [live wizard test](../codex-evidence/04-test/intent-registration.md#live-draft-registration) saved this example in local DevShield as an unlinked draft. It remains inactive.
 
 ```json
 {

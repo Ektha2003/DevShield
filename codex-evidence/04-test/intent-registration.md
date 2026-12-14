@@ -41,3 +41,14 @@ Codex used local file inspection, shell commands, patches, GitHub App read opera
 | `dotnet test backend/DevShield.sln -c Release --no-build --filter FullyQualifiedName~ReviewScenarioFixtureTests` | One unit test passed in isolation. No integration test matched this filter. |
 
 During a concurrent rerun one review fixture failed in the allowlist matcher after earlier green runs. It passed in isolation. Replaced timeout-based glob regular expressions with bounded path-segment matching, retaining the path length and wildcard caps. Added matching examples for terminal recursive globs and literal brackets to the frontend and backend suites.
+
+## Live draft registration
+
+14 December 2026, DevShield checkout `6ce006a`. The maintainer requested “please run the application and test the complete register intent flow using my SmartStock repository and create a sample draft intent using actual files. Do not modify SmartStock or create a PR.”
+
+1. The existing API and Vite services both returned HTTP 200 for `/health` via PowerShell `Invoke-WebRequest` on HTTPS ports 7235 and 5173. The in-app browser could not verify its session. The test used the signed-in Chrome workspace through Codex computer use.
+2. Selected an unlinked requirement for SmartStock on `main` at the displayed revision `e9173c055f`. Continuing without a path showed “Add at least one allowed path.” Each of the [four sample paths](../../docs/intent-registration.md#smartstock-example) matched one file in the explorer.
+3. Reviewed one allowed file, three protected files and the two behaviour descriptions. The wizard offered no supported OpenAPI operations or workflows. Both verification sections showed “Not configured”.
+4. Clicked **Save draft** once, reloaded the intents list with Ctrl+R and opened **Review version 1**. The title, branch, descriptions, paths and Draft status persisted. A read-only local PostgreSQL query with `psql -X -w` joined intents to repositories by repository and workspace, filtered by SmartStock and sample title, and counted matching `intent.version` audit entries. It returned one draft, revision 1, one audit entry, no issue, PR or approval, zero required tests and zero protected contracts.
+
+No SmartStock writes, PR creation, activation, workflow execution or check publication occurred. This was a live draft test only. Model selection, reasoning effort and independent human review require manual confirmation. Documentation changes cover this file, `docs/intent-registration.md` and `docs/progress.md`.
