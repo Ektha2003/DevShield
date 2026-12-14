@@ -1,5 +1,7 @@
 # Guided intent registration · 14 December 2026
 
+[Implementation commit and full 37-file change list](https://github.com/Ektha2003/DevShield/commit/6713453395e7b376d291f43743f85c126eb5ca15) on `fix/bugs`. The source, tests, documentation and verification record are included together.
+
 ## Understand and plan
 
 The maintainer's chat request began “Inspect the existing IntentLock Register Intent frontend, backend APIs, database entities, GitHub integration and validation logic.” Additional verbatim requirements included “Do not automatically approve every existing change.” and “Do not modify SmartStock or create pull requests without explicit approval.”
