@@ -41,8 +41,8 @@ describe('public landing page', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 401 })))
     render(<App/>)
     expect(await screen.findByRole('heading', { name: /ship changes/i })).toBeInTheDocument()
-    expect(screen.getByText('IntentLock')).toBeInTheDocument()
-    expect(screen.getByText('CodeRipple')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'IntentLock' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'CodeRipple' })).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /sign in with github/i }).at(-1)).toHaveAttribute('href', '/api/v1/auth/github')
   })
 

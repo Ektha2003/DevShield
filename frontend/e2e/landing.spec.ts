@@ -61,6 +61,28 @@ test('public landing exposes product and sign-in entry', async ({ page }) => {
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(244, 246, 251)')
 })
 
+test('homepage uses the available width and keeps the report and navigation readable', async ({ page }) => {
+  await page.route('**/api/v1/auth/**', route => route.fulfill({status:401, json:{title:'Unauthorized'}}))
+  await page.goto('/')
+  await page.evaluate(() => document.fonts.ready)
+  const hero = page.locator('.hero')
+  const preview = page.getByRole('region', {name:/Illustrative demo/})
+  for (const width of [1920, 1366, 1024, 768, 390, 320]) {
+    await page.setViewportSize({width, height:900})
+    const box = (await hero.boundingBox())!
+    expect(box.x).toBeLessThanOrEqual(44)
+    expect(box.width).toBeGreaterThanOrEqual(width - 88)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await expect(page.getByRole('link', {name:'Docs'})).toBeVisible()
+    expect(await hero.locator('.hero-copy p').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(18)
+    expect(await preview.locator('code').last().evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(13)
+    if (process.env.HOME_SCREENSHOTS) await page.screenshot({path:process.env.HOME_SCREENSHOTS+'/'+width+'.png',fullPage:true})
+  }
+  await page.getByRole('link',{name:'How it works'}).click()
+  await expect(page).toHaveURL(/#workflow$/)
+  await expect(page.locator('#workflow')).toBeInViewport()
+})
+
 test('public landing has no critical or serious axe violations', async ({ page }) => {
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"title":"Unauthorized"}' }))
   await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"title":"Unauthorized"}' }))
