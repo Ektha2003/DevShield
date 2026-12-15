@@ -1,6 +1,7 @@
 using DevShield.Api;
 using DevShield.Infrastructure;
 using Hangfire;
+using Hangfire.PostgreSql;
 using Microsoft.EntityFrameworkCore;
 
 var command = args is ["migrate"] or ["seed"] ? args[0] : null;
@@ -51,6 +52,15 @@ if (command is not null)
     if (command == "migrate")
     {
         await database.Database.MigrateAsync(cancellation.Token);
+        if (app.Configuration.GetValue<bool>("Hangfire:Enabled"))
+        {
+            var connection = app.Configuration.GetConnectionString("Hangfire")
+                ?? throw new InvalidOperationException("ConnectionStrings:Hangfire is required for job storage.");
+            // Production workers rely on the one-shot migrator to provision their schema.
+            GlobalConfiguration.Configuration.UsePostgreSqlStorage(storage => storage.UseNpgsqlConnection(connection),
+                new PostgreSqlStorageOptions { SchemaName = "hangfire", PrepareSchemaIfNecessary = true });
+            using var storage = JobStorage.Current.GetConnection();
+        }
     }
     else if (app.Environment.IsDevelopment())
     {

@@ -24,6 +24,8 @@ services:
     image: devshield-api:production
     command: ["migrate"]
     environment: &database
+      ConnectionStrings__Hangfire: "Host=db;Database=devshield;Username=devshield;Timeout=3"
+      Hangfire__Enabled: "true"
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       ConnectionStrings__DevShield: "Host=db;Database=devshield;Username=devshield;Timeout=3"
     networks: [data]
@@ -56,8 +58,6 @@ services:
       Risk__ConfirmedFloor: ${Risk__ConfirmedFloor:-Medium}
       Risk__PotentialCeiling: ${Risk__PotentialCeiling:-High}
       Risk__IncompleteFloor: ${Risk__IncompleteFloor:-Medium}
-      ConnectionStrings__Hangfire: "Host=db;Database=devshield;Username=devshield;Timeout=3"
-      Hangfire__Enabled: "true"
     volumes:
       - /etc/devshield/github.pem:/run/secrets/github.pem:ro
       - protection-keys:/home/app/.aspnet/DataProtection-Keys

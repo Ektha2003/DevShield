@@ -38,6 +38,7 @@ jobs:
           export COMPOSE_FILE=docker-compose.prod.yml
           docker compose config -q
           docker compose build migrate frontend
+          trap 'docker compose ps -a; docker compose logs --tail=60 api migrate frontend | grep -Ei "(exception|failed|listening|relation|refused|emerg|permission denied)" | grep -Eiv "(token|password|secret|credential|key)" || true' ERR
           docker compose up -d --no-build
           sudo mkdir -p "/etc/letsencrypt/live/$DEVSHIELD_DOMAIN"
           cert=/etc/letsencrypt/live/$DEVSHIELD_DOMAIN
