@@ -3,7 +3,7 @@
 | Phase | Status |
 | --- | --- |
 | Architecture and evidence setup | Initial design used for foundation. Detailed architecture and MVP scope await approval. |
-| Foundation | Backend schema and infrastructure implemented. PostgreSQL tests and native Hangfire smoke checks passed. Compose runtime pending. |
+| Foundation | Backend schema and infrastructure implemented. PostgreSQL tests and native Hangfire smoke checks passed. [Hosted production Compose smoke test passed](https://github.com/Ektha2003/DevShield/actions/runs/49469151317). |
 | Identity and GitHub integration | Fixed OAuth 503 configuration guard; native HTTPS Vite and API proxy verified. Configured local User Secrets. GitHub accepted a real App JWT; no App installation exists yet. PostgreSQL-backed mocked OAuth/session tests pass. Live account consent, App installation, repository retrieval and webhooks await manual GitHub setup. See [credential integration report](frontend-backend-integration-verification.md#native-windows-oauth-and-https-verification). |
 | Repository scanning | Pinned source retrieval, C# and TypeScript indexing, graph APIs and job progress implemented. Verified with controlled fixtures and PostgreSQL. |
 | IntentLock | Versioned intent and policy APIs, durable deterministic evaluation and audited exceptions implemented. Live workflow verification pending. |
@@ -15,7 +15,7 @@
 | Database startup migrations | API applies pending EF Core migrations before serving when `Database:ApplyMigrationsOnStartup=true`; native connection settings live in User Secrets. PostgreSQL was reachable, migration command reported no migrations pending, and API startup confirmed the schema is current. See [backend setup](backend-foundation.md) and [startup migration evidence](../codex-evidence/12-startup-migrations.md). |
 | GitHub credentials and local HTTPS | Current user Secrets configured; trusted Windows certificate exported for Vite. PostgreSQL reachable and already current. Full backend suite with local PostgreSQL: 43 unit + 32 integration passed. Frontend: lint/typecheck, 11 unit, 4 browser tests and build passed. Real App JWT accepted; zero GitHub App installations. Live OAuth callback/repository flow awaits GitHub consent and App installation. See [build](../codex-evidence/03-build/github-credentials.md), [test](../codex-evidence/04-test/github-credentials.md), and [security review](../codex-evidence/05-review/github-credentials.md). |
 | Workspace route regression | Fixed the React/Zustand unstable snapshot in the authenticated shell. The workspace route now opens from the landing page; failed session checks remain on `/app` with a visible recovery screen. Frontend tests: 12 passed; production build passed. See [workspace route evidence](../codex-evidence/03-build/workspace-route.md). |
-| CI, VPS and recovery | Pending |
+| CI, VPS and recovery | Isolated Ubuntu Compose and database restart verified. Actual deployment and backup restore remain pending. |
 | Workspace refresh | Centered the full-page loader. [Desktop and mobile verification](../codex-evidence/04-test/refresh-loader.md) |
 | Missing PR recovery | Owners can use Sync from GitHub on Pull requests. [Verification and limits](../codex-evidence/04-test/pr-sync.md) |
 | GitHub App install button | Added the required CSRF header. [Redirect test](../codex-evidence/04-test/install-button.md) passed with mocked endpoints. |
@@ -27,6 +27,7 @@
 | Guided intent registration | [Wizard, approval lifecycle and SmartStock sample](intent-registration.md). [Test and discovery evidence](../codex-evidence/04-test/intent-registration.md). |
 | SmartStock draft registration | [Verified all four steps, validation, reload and database persistence](../codex-evidence/04-test/intent-registration.md#live-draft-registration). The draft has no linked PR or approval. |
 | Checkout PR verification | [Live activation, regression and recovery](../codex-evidence/04-test/checkout-pr.md#live-demo-results). Three published GitHub checks. Manual sync recovered missed deliveries. The PR page now refreshes expanded report links on sync. |
+| Core verification | [Signed deliveries, trusted demo v3 and coverage](remaining-issues-resolution.md) verified. Two revision-specific C# gaps remain. [Tests](../codex-evidence/04-test/core-verification.md). |
 | Review and submission | Pending |
 
 The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.

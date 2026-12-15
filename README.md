@@ -58,3 +58,7 @@ npm --prefix frontend run build
 | Competition | [Evidence](codex-evidence/README.md) |
 
 Production delivery remains in the VPS and CI roadmap phases.
+
+## Delivery and regression diagnostics
+
+See [core verification](docs/remaining-issues-resolution.md) for signed webhook setup, the trusted job approval flow, coverage limitations, local restart instructions and the single-VPS preflight. The [verification matrix](codex-evidence/04-test/core-verification.md) distinguishes the live demo from controlled fixtures. Use the standalone production Compose file only after provisioning its required environment and TLS edge.

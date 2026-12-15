@@ -1,0 +1,40 @@
+# Core verification record, 14–15 December 2026
+
+## Reproduction commands and observed outcomes
+
+- **B** — `dotnet build backend/DevShield.sln -c Release --no-restore --nologo -v:q` succeeded with zero errors and warnings. `dotnet test backend/DevShield.sln -c Release --no-restore` and final `dotnet test backend/DevShield.sln -c Release --no-restore --no-build` passed 60 unit and 47 integration tests, none skipped. A disposable loopback PostgreSQL 18 instance on port 55934 supplied `DEVSHIELD_TEST_POSTGRES` through the process environment. The server was stopped after each run. Running without this variable may skip database coverage.
+- **M** — `dotnet backend/DevShield.API/bin/Release/net10.0/DevShield.API.dll migrate` twice against the isolated database, Production environment with Hangfire enabled. Both exits were 0. `select to_regclass('hangfire.server'), to_regclass('analysis_runs');` returned both relations.
+- **F** — `npm --prefix frontend run typecheck`, `npm --prefix frontend run lint`, `npm --prefix frontend run test`, `npm --prefix frontend run build`, `npm --prefix frontend run test:e2e`. All exited 0 on the final run. 45 Vitest cases across nine files and 20 Playwright tests. The first typecheck/build rejected an incomplete test cast. Narrowing the component input fixed it. Browser fixtures intercept HTTP and abort SignalR. The 20th case covers a report that had stopped polling before publication.
+- **G** — `gh pr view 1 --repo $repo --json state,baseRefOid,headRefOid`, `gh api "repos/$repo/commits/$head/check-runs"` and `gh api "repos/$repo/actions/runs/$run/jobs"`. Variables denote the controlled demo and immutable inputs. No credentials, installation identifiers, signed URLs or private payloads are recorded.
+- **R** — Temporary local .NET harness outside the project. `dotnet run --project "$demo/probe/probe.csproj" -c Release -- $head $base $old` called GitHubGateway.WorkflowAsync, CompareAsync, FetchEvidenceAsync, repository pinning and the v3 indexer. `dotnet "$demo/probe/bin/Release/net10.0/probe.dll" $head` checked the negative case. A second read-only replay used the approved v2 definition plus the candidate selector in memory and RippleEngine. These local harnesses are session evidence, not distributed executables. Reproduce via the workflow, PR and wizard in the [resolution guide](../../docs/remaining-issues-resolution.md).
+- **W** — App administrator API, signed ping and GitHub redelivery. `Invoke-WebRequest https://localhost:7235/api/webhooks/github -Method Post -Headers $hh -Body '{}' -ContentType 'application/json' -SkipHttpErrorCheck` used fresh GUIDs, event ping, missing signature or a deliberately invalid SHA-256 signature. Delivery GUID counts were read with read-only PostgreSQL queries.
+- **P** — Approved baseline in the React wizard, then a normal same-head Retry through the UI. The existing local worker handled activation. For the retry, `dotnet "$demo/worker/bin/Release/net10.0/worker.dll" $runId` invoked the rebuilt PipelineProcessor for only the authorized queued job using its normal database lease and checks publisher. The temporary worker required the approved v3 selector, repository, PR and both SHAs. It sent progress to the console. It did not exercise SignalR. The running IDE process was left untouched.
+- **C** — `gh run view 49329609757 --log-failed` showed the initial health failure. `gh run view 49467749447 --log` confirmed the next hosted Compose run passed. See [automation](../08-automate/core-verification.md).
+
+## Scenario matrix
+
+Pass means the expected outcome occurred, including expected rejection. The labels distinguish live and fixture evidence. These are not 15 independent live PRs.
+
+| # | Scenario | Expected | Observed evidence | Command | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Approved file only | No blocking IntentLock violation | Restored head `ac685ddbfd` passed IntentLock. AllowedChangeProducesNoFinding also passed. | G, P, B | Pass |
+| 2 | Protected change | Confirm violation including rename origins | ForbiddenPathsAndProtectedRenameOriginsAreConfirmed and ProtectedPathsWinOverBroaderApprovalAndDuplicatesAreRejected passed. Prior live evidence at `736e82f2da` is in [checkout PR](checkout-pr.md). | B | Pass, fixture |
+| 3 | Unrelated file | Report scope violation | Temporary extra file in `49c7109896` produced one confirmed violation and failed check 151784309327. Reverted on PR branch. | G, B | Pass |
+| 4 | Removed endpoint | Report breaking change | OpenApiComparisonClassifiesDirectionalSchemasAndRemovedOperations and combined pipeline fixture detected removal. | B | Pass, fixture |
+| 5 | Dependency impact | Only connected nodes are reachable | ReverseTraversalReportsDirectAndTransitivePathsAndLeavesDisconnectedComponentOut and cross-repository integration passed. Latest live traversal returned four paths and two potential impacts. | B, R, P | Pass |
+| 6 | Required job fails | Reject as trusted failure | Run 49325863669 returned 3 passed and 1 failed, verified as fail. ExplicitAssertionsAndTrustedFailedJobsProduceConfirmedFindings passed. Live v2 check failed for scope, before the job was mandatory. | R, B, G | Pass, mixed |
+| 7 | Missing trusted job | No false pass | v2 said Not configured. UnconfiguredTestsStaySeparateFromPolicyVerdict and no eligible workflow cases passed. | G, B | Pass |
+| 8 | Modified trust inputs | Reject altered recipe or job association | GitHubIntentSourceTests rejected changed workflow and different head branch. VerificationCoverageTests rejected renamed tests, incomplete comparisons and mutable action references. | B | Pass, fixture |
+| 9 | Signed event | Accept and persist | PR synchronize returned 202 with signature present. Projected run appeared in the database. | W, G | Pass |
+| 10 | Invalid signature | Reject | Local POST returned 401. Prior key also rejected after rotation. | W, B | Pass |
+| 11 | Unsigned event | Reject | Missing header returned 401 locally and through isolated HTTPS Compose. | W, C | Pass |
+| 12 | Redelivery | Only one projection | Both responses 202. One accepted and processed database row for that GUID. GitHubFlowTests also passed. | W, B | Pass |
+| 13 | Updated PR | Automatic analysis | Failed and restored branch commits generated DevShield checks without manual sync. Push projection and duplicate PR intake were separately exercised with PostgreSQL. | G, B | Pass |
+| 14 | Publish check | In progress then final on current head | Observed in-progress and terminal results. Final check 151786506998 neutral with trusted tests passed and two unresolved-call gaps. Stale head and publication retry tests passed. | G, P, B | Pass |
+| 15 | Workspace isolation | Deny inaccessible repository | GitHubFlowTests rejected a different workspace for delivery history and graph access. PersistsBreakingContractAndCrossRepositoryPathsWithoutExposingHiddenConsumers passed. | B | Pass, fixture |
+
+## Final demo record
+
+Workflow baseline `588395ea28` introduced the hosted job on the demo default branch. PR #1 synchronized at `c0c810a852` and run 49324059591 passed 4/4. Temporary failure `49c7109896` was reverted by `ac685ddbfd`. Git diff against the earlier passing tree was empty. Restored run 49326983461, job 151785397420, attempt 1 passed 4/4 with zero skipped. GitHub and DevShield agreed on the selected job and artifact.
+
+The maintainer explicitly approved version 3. The UI showed draft v3 alongside active v2 before activation and v3 active with v2 superseded afterward. Automatic analysis on the earlier binary showed six labels because both graphs were fresh. The rebuilt processor kept two explicit limitations. The read-only database check confirmed both inventories, each with 14 observed, 10 eligible and indexed, four unsupported, zero excluded, failed or unread. The old API serving the browser still omits the newly added DTO fields until restarted. It displayed the verified counts and both reasons, with inventory unavailable. A separate local service launch was blocked by automatic review. Full inventory rendering was tested with Vitest.

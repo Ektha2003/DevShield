@@ -1,0 +1,70 @@
+name: Approved regression
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    name: Application regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Run tests at the event commit
+        shell: bash
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          export POSTGRES_PASSWORD="$password"
+          docker run --detach --rm --name regression-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD -e POSTGRES_DB=regression postgres:17
+          timeout 60 bash -c 'until docker exec regression-db pg_isready -U postgres -d regression; do sleep 2; done'
+          export CI_TEST_DATABASE="Host=127.0.0.1;Port=5432;Database=regression;Username=postgres;Password=$password"
+          dotnet restore backend/SmartStock.sln
+          dotnet build backend/SmartStock.sln --no-restore -c Release
+          npm --prefix frontend ci --ignore-scripts
+          npm --prefix frontend run build
+          failure=0
+          dotnet test backend/tests/SmartStock.Tests/SmartStock.Tests.csproj -c Release --no-build --logger "trx;LogFileName=result.trx" --results-directory "$RUNNER_TEMP" || failure=1
+          node --test --test-reporter=tap frontend/tests/formatters.test.mjs > "$RUNNER_TEMP/web.tap" || failure=1
+          python3 -I - <<'PY'
+          import json, os, pathlib, re, xml.etree.ElementTree as xml
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          tests = xml.parse(temp/"result.trx").findall(".//{*}UnitTestResult")
+          tap = (temp/"web.tap").read_text()
+          def count(label):
+              values = re.findall(r"^# "+label+r" (\d+)$", tap, re.M)
+              assert len(values) == 1
+              return int(values[0])
+          passed = sum(t.get("outcome") == "Passed" for t in tests)
+          failed = sum(t.get("outcome") == "Failed" for t in tests)
+          assert passed + failed > 0 and count("pass") + count("fail") > 0
+          assert any("PostgresTransactionTests" in case.attrib.get("testName","") and
+                     case.get("outcome") in ["Passed", "Failed"] for case in tests)
+          total = len(tests) + count("tests")
+          passed += count("pass")
+          failed += count("fail")
+          report = dict(version=1, runId=int(os.environ["GITHUB_RUN_ID"]), attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]),
+                        headSha=os.environ["GITHUB_SHA"], job="Application regression", total=total,
+                        passed=passed, failed=failed, skipped=total-passed-failed)
+          (temp/"devshield-tests.json").write_text(json.dumps(report))
+          print(total, "tests,", passed, "passed,", failed, "failed")
+          PY
+          exit "$failure"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: application-regression-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/devshield-tests.json
+          if-no-files-found: error
+          retention-days: 7

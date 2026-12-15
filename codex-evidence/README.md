@@ -20,3 +20,7 @@ For each milestone record date, stage, exact prompt or verbatim excerpt with cha
 The [December workspace review](04-test/application-review.md) covers application fixes and verification across the API, database and browser.
 
 The [Phase 1 demo workflow record](04-test/phase-1-demo-flows.md) compares the maintainer’s review with the baseline and records the test outcomes.
+
+## Core verification, 14–15 December 2026
+
+[Understand](01-understand/core-verification.md) · [Plan](02-plan/core-verification.md) · [Build](03-build/core-verification.md) · [Test](04-test/core-verification.md) · [Review](05-review/core-verification.md) · [Document](06-document/core-verification.md) · [Ship](07-ship/core-verification.md) · [Automate](08-automate/core-verification.md)
