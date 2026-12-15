@@ -24,6 +24,17 @@ The report displays pinned base/head revisions, combined explainable risk, verif
 
 The current dashboard contract omits finding-category aggregates, passed/failed check totals and a repository activity feed. The notification API is not present. The UI reports these limitations instead of calculating approximate counts. Override/exceptions history is not yet wired to the UI. Real GitHub OAuth and App setup need manually configured credentials and a GitHub account; this implementation did not validate live authorization.
 
+## Pull request review
+
+The workspace uses the available width beside the sidebar. On the Pull requests page, select a repository in the header. **Sync from GitHub** refreshes the list, open details and webhook history for authorized users.
+
+- **Details** opens a row with the target branch, base commit, head commit and analysis status. Press Escape to collapse it and return focus to the button. On narrow screens the fields and actions use two columns.
+- **View on GitHub** opens the pull request in a separate tab.
+- **Latest report** can be used with Details closed. DevShield fetches the current pull request on demand, checks its head revision and open state, then routes to the associated analysis. If there is no analysis, the panel explains why the link is unavailable.
+- **Analyze** queues an analysis and opens its report.
+
+See [responsive layout tests](../codex-evidence/04-test/pull-request-design.md).
+
 ## Verification
 
 See [frontend evidence](../codex-evidence/09-frontend.md) for actual package installation, type-check, lint, unit, Playwright/axe and production build outcomes.

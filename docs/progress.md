@@ -28,6 +28,7 @@
 | SmartStock draft registration | [Verified all four steps, validation, reload and database persistence](../codex-evidence/04-test/intent-registration.md#live-draft-registration). The draft has no linked PR or approval. |
 | Checkout PR verification | [Live activation, regression and recovery](../codex-evidence/04-test/checkout-pr.md#live-demo-results). Three published GitHub checks. Manual sync recovered missed deliveries. The PR page now refreshes expanded report links on sync. |
 | Core verification | [Signed deliveries, trusted demo v3 and coverage](remaining-issues-resolution.md) verified. Two revision-specific C# gaps remain. [Tests](../codex-evidence/04-test/core-verification.md). |
+| Workspace and pull request layout | Wider pages, larger labels and a horizontal Details dropdown. [Browser checks and UI evidence](../codex-evidence/04-test/pull-request-design.md). |
 | Review and submission | Pending |
 
 The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.
