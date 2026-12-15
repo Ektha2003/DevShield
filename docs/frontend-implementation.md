@@ -24,6 +24,12 @@ The report displays pinned base/head revisions, combined explainable risk, verif
 
 The current dashboard contract omits finding-category aggregates, passed/failed check totals and a repository activity feed. The notification API is not present. The UI reports these limitations instead of calculating approximate counts. Override/exceptions history is not yet wired to the UI. Real GitHub OAuth and App setup need manually configured credentials and a GitHub account; this implementation did not validate live authorization.
 
+## Public homepage
+
+The root route renders `Landing.tsx` with `landing.css`. Its side margins scale between 16 and 44 pixels. Text columns stay readable while the page uses the available width. The illustrative report shows a protected file change, a potential impact and missing test evidence. It contains no workspace data.
+
+The homepage checks the current session before offering the workspace links. Visitors can sign in with GitHub. The product links remain available on narrow screens, and **How it works** jumps to the workflow steps. See [homepage checks](../codex-evidence/04-test/homepage.md).
+
 ## Pull request review
 
 The workspace uses the available width beside the sidebar. On the Pull requests page, select a repository in the header. **Sync from GitHub** refreshes the list, open details and webhook history for authorized users.

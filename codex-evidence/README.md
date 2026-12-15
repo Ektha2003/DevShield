@@ -1,5 +1,7 @@
 # Competition evidence
 
+[Public homepage](04-test/homepage.md) covers layout, readability and navigation tests.
+
 [Workspace and pull request layout](04-test/pull-request-design.md) covers responsive rendering, keyboard navigation and report actions.
 
 [Guided intent registration](04-test/intent-registration.md) records discovery, approval safety, SmartStock inspection and automated tests.
