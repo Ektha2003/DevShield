@@ -1,3 +1,4 @@
+import PullRequestCard from './PullRequestCard'
 import { CoverageDetails, WebhookHistory } from './VerificationDetails'
 import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -11,10 +12,11 @@ import Repositories from './Repositories'
 import Rules from './Rules'
 import DependencyGraph from './DependencyGraph'
 import Intents from './Intents'
-import { actionError, api, ApiError, type Analysis, type Finding, type Impact, type Pull, type Repository, type User } from './api'
+import { actionError, api, ApiError, type Analysis, type Finding, type Impact, type Repository, type User } from './api'
 import { useUi } from './store'
 import { Badge as StatusBadge } from './components/ui'
 import './App.css'
+import './pull-requests.css'
 
 const createQueryClient = () => new QueryClient({
   defaultOptions: { queries: {
@@ -150,27 +152,28 @@ function Pulls({user}:{user:User}){
   const [repo,setRepo]=useState('')
   const items=repos.data?.items.filter(r=>r.status==='Connected')??[]
   const selected=items.find(r=>r.id===repo)?.id??items[0]?.id
-  return <div className="page">
-    <Heading tag="CHANGE REVIEW" title="Pull requests" text="Open pull requests from this repository. Drafts and forks are excluded."/>
+  const selector=selected && <label className="pull-selector">Repository
+    <select value={selected} onChange={e=>setRepo(e.target.value)}>
+      {items.map(r=><option key={r.id} value={r.id}>{r.fullName}</option>)}
+    </select>
+  </label>
+  return <div className="page pulls-page">
+    <Heading tag="CHANGE REVIEW" title="Pull requests" text="Review open pull requests from this repository. Drafts and forks are excluded." action={selector}/>
     {repos.isPending?<Load text="Loading repositories"/>:repos.isError?<Missing text="Could not load repositories."/>:!selected?
       <Link className="button primary" to="/app/repositories">Connect a repository</Link>:
-      <>
-        <label className="filter">Repository<select value={selected} onChange={e=>setRepo(e.target.value)}>
-          {items.map(r=><option key={r.id} value={r.id}>{r.fullName}</option>)}
-        </select></label>
-        <PullList key={selected} workspace={w.id} repo={selected} repoName={items.find(r=>r.id===selected)?.fullName} owner={w.role==='Owner'||w.role==='Reviewer'}/>
-      </>}
+        <PullList key={selected} workspace={w.id} repo={selected} repoName={items.find(r=>r.id===selected)?.fullName} owner={w.role==='Owner'||w.role==='Reviewer'}/>}
   </div>
 }
 function PullList({workspace,repo,repoName,owner}:{workspace:string;repo:string;repoName?:string;owner:boolean}){
   const cache=useQueryClient()
   const pulls=useQuery({queryKey:['pulls',workspace,repo],queryFn:()=>api.pulls(workspace,repo),refetchInterval:30000})
   const sync=useMutation({mutationFn:()=>api.syncPulls(workspace,repo),onSuccess:async()=>{
-    await Promise.all(['pulls','pull','analyses','summary'].map(key=>cache.invalidateQueries({queryKey:[key,workspace]})))
+    await Promise.all(['pulls','pull','analyses','summary','webhooks'].map(key=>cache.invalidateQueries({queryKey:[key,workspace]})))
   }})
-  return <section className="panel">
-    <div className="panel-title"><h2>Open pull requests</h2>
-      {owner&&<button className="button primary" disabled={sync.isPending} onClick={()=>sync.mutate()}>
+  return <section className="panel pull-list">
+    <div className="panel-title">
+      <h2>Open pull requests{pulls.data && <span className="pull-count" aria-hidden="true">{pulls.data.length}</span>}</h2>
+      {owner&&<button className="button outline" disabled={sync.isPending} onClick={()=>sync.mutate()}>
         <RefreshCw size={15}/>{sync.isPending?'Syncing…':'Sync from GitHub'}
       </button>}
     </div>
@@ -178,39 +181,9 @@ function PullList({workspace,repo,repoName,owner}:{workspace:string;repo:string;
     {sync.isError&&<p role="alert">Sync failed. Check GitHub App access and Pull requests read permission, then retry.</p>}
     {sync.isSuccess&&!pulls.isError&&<p role="status">Sync complete.</p>}
     {pulls.isPending?<Load text="Loading pull requests"/>:pulls.isError?<Missing text="Could not load pull requests."/>:pulls.data?.length?
-      pulls.data.map(p=><PullRow key={p.id} pull={p} workspace={workspace} repoName={repoName}/>):
+      pulls.data.map(p=><PullRequestCard key={p.id} pull={p} workspace={workspace} repoName={repoName}/>):
       <Empty title="No tracked pull requests" text={owner?'Sync from GitHub to import existing open pull requests.':'Ask a workspace owner or repository reviewer to sync open pull requests.'}/>}
   </section>
-}
-function PullRow({pull,workspace:w,repoName}:{pull:Pull;workspace:string;repoName?:string}){
-  const qc=useQueryClient()
-  const navigate=useNavigate()
-  const [expanded,setExpanded]=useState(false)
-  const info=useQuery({
-    queryKey:['pull',w,pull.id,pull.headSha],
-    queryFn:()=>api.pullDetail(w,pull.id),
-    enabled:expanded,
-  })
-  const m=useMutation({mutationFn:()=>api.analyze(w,pull.id),onSuccess:r=>{
-    void qc.invalidateQueries({queryKey:['analyses',w]})
-    void qc.invalidateQueries({queryKey:['pull',w,pull.id]})
-    if(r)navigate('/app/analyses/'+r.id)
-  }})
-  return <div className="list-row pull-row">
-    <GitPullRequest/>
-    <span><b>#{pull.number} {pull.title}</b><small>{pull.targetBranch||'Target unavailable'} · head {pull.headSha.slice(0,9)}</small></span>
-    <button className="button outline small" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>Details</button>
-    {expanded && (info.isPending||info.isFetching?<Load text="Loading pull request"/>:
-      info.isError?<Missing text="Pull request details are unavailable."/>:
-      info.data.headSha!==pull.headSha||info.data.closedAtUtc?<Missing text="Pull request changed. Refresh the list to see the current revision."/>:
-      <>
-        <small>Base {info.data.baseSha.slice(0,9)} · {info.data.activeAnalysisId?'Analysis available':'No analysis yet'}</small>
-        {info.data.activeAnalysisId&&<Link to={'/app/analyses/'+info.data.activeAnalysisId}>Latest report</Link>}
-      </>)}
-    {repoName&&<a className="text-link" href={'https://github.com/'+repoName+'/pull/'+pull.number} target="_blank" rel="noreferrer">View on GitHub</a>}
-    <button className="button primary small" disabled={m.isPending} onClick={()=>m.mutate()}>{m.isPending?'Queueing':'Analyze'}</button>
-    {m.isError&&<p className="field-error" role="alert">{actionError(m.error,'Could not start analysis. Refresh the pull request and retry.')}</p>}
-  </div>
 }
 function AnalysisRows({items,loading,error}:{items:Analysis[];loading:boolean;error:boolean}){if(loading)return <Load text="Loading analyses"/>;if(error)return <Missing/>;return items.length?<div className="table-wrap"><table><thead><tr><th>Repository and pull request</th><th>Commit</th><th>Status</th><th>Risk</th><th>Verification</th><th>Created</th></tr></thead><tbody>{items.map(a=><tr key={a.id}><td><Link className="analysis-link" to={'/app/analyses/'+a.id}><b>{a.repositoryFullName??'Repository'}</b>{a.pullRequestNumber?<small>#{a.pullRequestNumber} {a.pullRequestTitle}</small>:null}</Link></td><td><Link to={'/app/analyses/'+a.id}><code>{a.headSha.slice(0,10)}</code></Link></td><td><Badge tone={a.status}>{a.status}</Badge>{a.supersededAtUtc&&<small> Superseded</small>}</td><td><Badge tone={a.riskLevel||(isRunning(a.status)?'Pending':'Unavailable')}>{a.riskLevel||(isRunning(a.status)?'Pending':'Unavailable')}</Badge></td><td>{a.summary?.intentStatus ?? 'Incomplete'}</td><td>{new Date(a.createdAtUtc).toLocaleDateString()}</td></tr>)}</tbody></table></div>:<Empty title="No analyses yet" text="Reports will appear after a pull request is processed."/>}
 function Analyses({user}:{user:User}){

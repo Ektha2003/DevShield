@@ -1,3 +1,4 @@
+import { ChevronDown, Radio } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { api, type Analysis, type FileCoverage } from './api'
 
@@ -13,8 +14,12 @@ export function WebhookHistory({ workspace, repo }: { workspace: string; repo: s
   const latest = recent[0]
   const state = !latest ? 'No signed deliveries recorded' : latest.failureCode ? 'Delivery needs attention'
     : latest.processedAtUtc ? 'Latest delivery processed' : 'Processing delivery'
-  return <details className="my-3">
-    <summary>Automatic sync · {state}</summary>
+  return <details className="sync-history">
+    <summary>
+      <Radio size={17} aria-hidden="true"/>
+      Automatic sync <span className={latest?.processedAtUtc && !latest.failureCode ? 'sync-processed' : ''}>{state}</span>
+      <ChevronDown size={16} aria-hidden="true"/>
+    </summary>
     <p>{lastSuccess ? 'Last successful delivery · ' + new Date(lastSuccess).toLocaleString() : 'No successful delivery recorded.'}</p>
     <p>Only accepted events appear here. Check GitHub App deliveries and signing settings for missing events.</p>
     {recent.map((row, i) => <div className="list-row" key={i}>

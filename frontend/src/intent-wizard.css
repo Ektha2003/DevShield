@@ -1,7 +1,6 @@
-.intent-wizard { max-width: 1120px; margin-inline: auto; }
-.iw { font-size: 14px; color: var(--text); }
+.iw { font-size: 15px; color: var(--text); }
 .iw-steps { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); list-style: none; padding: 0; margin: 18px 0 22px; gap: 12px; }
-.iw-steps li { color: var(--muted); display:flex; align-items:center; gap:10px; padding: 12px 0; border-bottom: 2px solid var(--line); font-size:13px; font-weight:550; }
+.iw-steps li { color: var(--muted); display:flex; align-items:center; gap:10px; padding: 12px 0; border-bottom: 2px solid var(--line); font-size:14px; font-weight:550; }
 .iw-steps span { width: 28px; height: 28px; display:grid; place-items:center; border-radius: 50%; background:var(--surface); border:1px solid var(--line); flex:none }
 .iw-steps [aria-current], .iw-steps .done { color:var(--accent); border-color:var(--accent) }
 .iw-steps [aria-current] span { background:#4f46e5; color:white; border-color:transparent }
@@ -11,9 +10,9 @@
 .iw h2,.iw h3 { margin:0; font-weight:650; color:var(--text) }
 .iw h2 { font-size:20px; letter-spacing:-.03em }
 .iw h3 { font-size:15px }
-.iw p,.iw small,.iw-repo { color:var(--muted); line-height:1.55; margin:0; font-size:13px; overflow-wrap:anywhere }
+.iw p,.iw small,.iw-repo { color:var(--muted); line-height:1.55; margin:0; font-size:14px; overflow-wrap:anywhere }
 .iw-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
-.iw label { display:grid; gap:8px; font-weight:550; font-size:13px; min-width:0 }
+.iw label { display:grid; gap:8px; font-weight:550; font-size:14px; min-width:0 }
 .iw input:not([type=checkbox]),.iw select,.iw textarea { background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:11px 12px; width:100%; min-width:0; font:inherit; font-weight:400; color:var(--text); }
 .iw textarea { min-height:90px; resize:vertical }
 .iw input[type=checkbox] { width:16px; height:16px; accent-color:#4f46e5; flex:none }
@@ -22,15 +21,15 @@
 .iw-group+.iw-group,.iw-review,.iw footer { border-top:1px solid var(--line); padding-top:20px; }
 .iw .iw-note { border-radius:9px; background:var(--surface2); padding:14px; line-height:1.6; }
 .iw-note svg { display:inline; color:var(--accent); margin-right:6px; vertical-align:middle }
-.iw code { font-size:12px; overflow-wrap:anywhere; white-space:pre-wrap; }
+.iw code { font-size:13px; overflow-wrap:anywhere; white-space:pre-wrap; }
 .iw-tree,.iw-matches { max-height:300px; overflow:auto; border:1px solid var(--line); border-radius:9px; padding:7px; }
 .iw-tree>div,.iw-tree label,.iw label.iw-choice,.iw-selected>div { display:flex; align-items:center; gap:9px; min-height:34px; }
 .iw-tree label { cursor:pointer; flex:1; padding:4px 8px; border-radius:5px }
 .iw-tree label:hover,.iw-tree label:has(:checked) { background:var(--surface2); color:var(--accent); }
 .iw-tree svg,.iw-selected svg { flex:none; color:var(--muted) }
-.iw summary,.iw button:not(.button) { color:var(--accent); cursor:pointer; font-weight:550; font-size:13px; }
+.iw summary,.iw button:not(.button) { color:var(--accent); cursor:pointer; font-weight:550; font-size:14px; }
 .iw details[open] summary { margin-bottom:10px }
-.iw details textarea { font-family:'JetBrains Mono',monospace; margin-top:10px; font-size:12px; }
+.iw details textarea { font-family:'JetBrains Mono',monospace; margin-top:10px; font-size:13px; }
 .iw-selected>div { justify-content:space-between; padding:6px 12px; background:var(--surface2); border-radius:6px; margin-bottom:5px }
 .iw-selected details { min-width:0; flex:1 }
 .iw-selected:empty,.iw-tree:empty { display:none }
@@ -42,11 +41,11 @@
 @media(max-width:780px) {
   .iw-grid { grid-template-columns:minmax(0,1fr) }
   .iw-steps { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .iw-steps li { font-size:12px; padding:7px 0 }
+  .iw-steps li { font-size:13px; padding:7px 0 }
   .iw-tree code { max-width:100%; }
 }
 
-.intent-row > details { margin:8px 0; font-size:13px; color:var(--muted); overflow-wrap:anywhere; line-height:1.65; }
+.intent-row > details { margin:8px 0; font-size:14px; color:var(--muted); overflow-wrap:anywhere; line-height:1.65; }
 .intent-row > details summary { color:var(--accent); cursor:pointer; width:fit-content; }
 .intent-row > details[open] summary { margin-bottom:8px; }
 .iw-group,.iw-review,.iw-repo,.iw-selected code,.iw-choice,.iw-note { min-width:0; overflow-wrap:anywhere; }

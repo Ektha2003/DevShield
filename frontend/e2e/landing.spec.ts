@@ -152,8 +152,9 @@ test('sync refreshes the latest report while pull request details stay open', as
   await expect(report).toHaveAttribute('href','/app/analyses/report-0')
   for (const version of [1, 2]) {
     await page.getByRole('button',{name:'Sync from GitHub'}).click()
-    await expect(page.getByText('main · head bbbbbbbbb')).toBeVisible()
+    await expect(page.locator('.pr-meta code')).toHaveText('bbbbbbbbb')
     await expect(report).toHaveAttribute('href','/app/analyses/report-'+version)
   }
-  await expect(page.getByText('Base eeeeeeeee · Analysis available')).toBeVisible()
+  await expect(page.locator('.pr-dropdown')).toContainText('eeeeeeeee')
+  await expect(page.getByText('Analysis available')).toBeVisible()
 })
