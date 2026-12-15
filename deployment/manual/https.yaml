@@ -1,0 +1,17 @@
+# Add only after verifying trusted TLS, authorized callbacks and a dedicated key.
+services:
+  api:
+    environment:
+      PublicAppUrl: https://${PUBLIC_HOST:?}
+      GitHub__PublicOrigin: https://${PUBLIC_HOST:?}
+      GitHub__AppSlug: devshield-codeprotection
+      GitHub__AppId: "6150031"
+      GitHub__ClientId: ${OAUTH_ID:?}
+      GitHub__ClientSecret: ${OAUTH_SECRET:?}
+      GitHub__AppClientId: ${APP_CLIENT_ID:?}
+      GitHub__AppClientSecret: ${APP_CLIENT_SECRET:?}
+      GitHub__WebhookSecret: ${WEBHOOK_SECRET:?}
+      GitHub__PrivateKeyPath: /run/secrets/github.pem
+      Checks__Enabled: ${PUBLISH_CHECKS:-false}
+    volumes:
+      - /opt/devshield/secrets/github.pem:/run/secrets/github.pem:ro

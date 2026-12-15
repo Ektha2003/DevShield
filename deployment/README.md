@@ -1,5 +1,7 @@
 # VPS deployment architecture
 
+For the existing shared aaPanel server, use the [manual Apache procedure](manual/README.md). It preserves the existing database and does not install Nginx or replace other sites. The following design describes the separate standalone topology.
+
 Run Docker Engine and Compose on Ubuntu 24.04 LTS. Host Nginx owns ports 80/443 and Certbot renews the domain certificate. SSH is key-only and access-restricted. Nginx proxies to loopback-only frontend/API bindings. PostgreSQL joins a private network with API and migrator. Disable the public Hangfire dashboard.
 
 | Route | Upstream |

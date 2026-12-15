@@ -31,5 +31,6 @@
 | Workspace and pull request layout | Wider pages, larger labels and a horizontal Details dropdown. [Browser checks and UI evidence](../codex-evidence/04-test/pull-request-design.md). |
 | Public homepage | Wider layout, larger type, responsive example report and visible mobile navigation. [Test evidence](../codex-evidence/04-test/homepage.md). |
 | Review and submission | Pending |
+| Manual VPS deployment | SSH confirmed, release built, migration and runtime role rehearsed on disposable PostgreSQL, staging checksum matched. [Root execution and live checks](../codex-evidence/07-ship/manual-vps.md) still require confirmation on the target host. |
 
 The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.

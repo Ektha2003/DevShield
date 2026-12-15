@@ -57,7 +57,7 @@ npm --prefix frontend run build
 | Delivery and verification | [Roadmap](docs/roadmap.md), [acceptance](docs/mvp-acceptance.md) and [progress](docs/progress.md) |
 | Competition | [Evidence](codex-evidence/README.md) |
 
-Production delivery remains in the VPS and CI roadmap phases.
+For an existing aaPanel Apache host and a pre-provisioned PostgreSQL container, use the [manual deployment guide](deployment/manual/README.md). This path preserves the database and requires an operator for privileged steps. See [manual deployment verification](codex-evidence/07-ship/manual-vps.md) for the observed status.
 
 ## Delivery and regression diagnostics
 

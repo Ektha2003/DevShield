@@ -1,5 +1,7 @@
 # Competition evidence
 
+[Manual VPS deployment](07-ship/manual-vps.md) records the clean release, isolated database rehearsal, SSH staging, operator handoff and live verification status.
+
 [Public homepage](04-test/homepage.md) covers layout, readability and navigation tests.
 
 [Workspace and pull request layout](04-test/pull-request-design.md) covers responsive rendering, keyboard navigation and report actions.

@@ -1,0 +1,48 @@
+name: devshield-manual
+services:
+  migrate:
+    profiles: [maintenance]
+    image: devshield-api:${RELEASE:?}
+    command: ["migrate"]
+    restart: "no"
+    networks: [existing]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Hangfire__Enabled: "true"
+      ConnectionStrings__DevShield: &owner "Host=postgres;Port=5432;Database=${POSTGRES_DB:?};Username=${POSTGRES_USER:?};Timeout=5"
+      ConnectionStrings__Hangfire: *owner
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+
+  api:
+    image: devshield-api:${RELEASE:?}
+    build: .
+    restart: unless-stopped
+    ports: ["127.0.0.1:5080:8080"]
+    networks: [existing]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - /opt/devshield/secrets/data-protection:/home/app/.aspnet/DataProtection-Keys
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AllowedHosts: ${PUBLIC_HOST:?}
+      ForwardedHeaders__KnownProxies__0: ${BRIDGE_GATEWAY:?}
+      Database__ApplyMigrationsOnStartup: "false"
+      Hangfire__Enabled: "true"
+      Checks__Enabled: "false"
+      ConnectionStrings__DevShield: &runtime "Host=postgres;Port=5432;Database=${POSTGRES_DB:?};Username=devshield_runtime;Application Name=DevShieldAPI;Timeout=5"
+      ConnectionStrings__Hangfire: *runtime
+      PGPASSWORD: ${RUNTIME_PASSWORD:?}
+      Auth__SigningKey: ${SIGNING_KEY:?}
+      Auth__Issuer: DevShield
+      Auth__Audience: DevShield.Api
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  existing:
+    external: true
+    name: devshield_devshield_network
