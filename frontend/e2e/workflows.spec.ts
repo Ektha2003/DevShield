@@ -141,6 +141,22 @@ test('graph search and impact filters keep intermediate nodes and theme labels r
   await expect(label).toHaveCSS('color','rgb(230, 234, 242)')
 })
 
+test('completed report refreshes a pending GitHub publication without reloading',async({page})=>{
+  let reads=0
+  await workspace(page,async(route,path)=>{
+    if(path.endsWith('/publication'))return route.fulfill({json:{
+      id:'publication',headSha:'abc123',baseSha:'def456',status:'Partial',progress:100,summary:null,
+      ...(reads++===0 ? {checkState:'Pending'} : {checkState:'Published',checkConclusion:'Neutral'}),
+    }})
+    if(path.endsWith('/findings')||path.endsWith('/repositories'))return route.fulfill({json:empty})
+    if(path.endsWith('/regression-results'))return route.fulfill({json:{required:[],verified:[]}})
+    return route.fulfill({json:{changes:[]}})
+  })
+  await page.goto('/app/analyses/publication')
+  await expect(page.getByText(/GitHub check Pending/)).toBeVisible()
+  await expect(page.getByText(/GitHub check Neutral/)).toBeVisible({timeout:12000})
+})
+
 test('failed verification stays visible and retry opens its new report',async({page})=>{
   const run={id:'old',headSha:'cafe123',baseSha:'abcd123',status:'Failed',progress:100,summary:null}
   await workspace(page,async(route,path)=>{

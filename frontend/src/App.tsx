@@ -236,7 +236,12 @@ function Report({user}:{user:User}) {
   const cache=useQueryClient()
   const q=useQuery({
     queryKey:['analysis',w.id,id],queryFn:()=>api.analysis(w.id,id),
-    refetchInterval:query=>isRunning(query.state.data?.status)?4000:false,
+    refetchInterval: query => {
+      const run = query.state.data
+      if (!run || run.supersededAtUtc) return false
+      if (isRunning(run.status) || run.checkState === 'Pending') return 4000
+      return run.checkState === 'Retry' || run.checkState === 'InProgress' ? 15000 : false
+    },
   })
   const refreshLists=()=> {
     for(const key of ['pull','analyses','summary','trends']) void cache.invalidateQueries({queryKey:[key,w.id]})
