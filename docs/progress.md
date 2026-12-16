@@ -31,6 +31,6 @@
 | Workspace and pull request layout | Wider pages, larger labels and a horizontal Details dropdown. [Browser checks and UI evidence](../codex-evidence/04-test/pull-request-design.md). |
 | Public homepage | Wider layout, larger type, responsive example report and visible mobile navigation. [Test evidence](../codex-evidence/04-test/homepage.md). |
 | Review and submission | Pending |
-| Manual VPS deployment | [Production migration, restricted database login, owner rotation, public HTTPS and browser smoke checks verified](../codex-evidence/07-ship/manual-vps.md). Temporary listener closed. [Separate production App](../deployment/manual/security.md) awaiting GitHub identity confirmation. Authenticated tests and renewal verification pending. |
+| Manual VPS deployment | [Production migration, restricted database login, owner rotation, public HTTPS and browser smoke checks verified](../codex-evidence/07-ship/manual-vps.md). Temporary listener closed. [Separate production App](../deployment/manual/security.md) awaiting registration callback recovery. Authenticated tests and renewal verification pending. |
 
 The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.

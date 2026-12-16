@@ -108,3 +108,7 @@ The operator ran the corrected, checksum-verified script with `--prepare-app --s
 | HTTPS health and `ss -lnt` | Healthy, loopback API only, no host listeners on the temporary HTTP or database ports |
 
 The updated [installation](../../deployment/manual/README.md) and [recovery](../../deployment/manual/security.md) instructions cover this failure. The separate private GitHub App registration reached GitHub's account confirmation page. No production sign-in or App installation was verified at that point.
+
+### Registration callback recovery
+
+The [mode repair](https://github.com/Ektha2003/DevShield/commit/d53830a8a56b6f04d9162d6fba3043ed06180230) passed [Compose smoke](https://github.com/Ektha2003/DevShield/actions/runs/49739056010). The real local registration callback failed before upload. The HTTP server lacked the public key already loaded by the workstation helper. The earlier test exercised encryption without calling the HTTP handler. The corrected `register-app.py` attaches the key to the server. The revised `test-operations.py` sends requests over loopback, rejects invalid state, follows the valid redirect and decrypts the synthetic envelope. Windows `python -IB deployment/manual/test-operations.py` passed 11 with one POSIX-only skip. Ubuntu `cd staging && python3 -IB test-operations.py` passed all 12. Live encrypted receipt and credential activation remain unverified.

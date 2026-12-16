@@ -93,16 +93,22 @@ class Registration(BaseHTTPRequestHandler):
         self.end_headers()
 
 
-def main(host, name):
+def serve(host, name, key, port=0, state=None):
+    app = HTTPServer(("127.0.0.1", port), Registration)
+    app.key = key
+    app.manifest = manifest(host, name, app.server_port)
+    app.state = state or secrets.token_hex(32)
+    app.timeout = 2
+    app.envelope = None
+    app.done = False
+    return app
+
+
+def main(host, name, port=0, state=None):
     key = command(SSH + ["test ! -e staging/registration.enc && cat /opt/devshield/backend/registration.pub"])
     if len(encrypt(key, secrets.token_bytes(32))) != 384:
         raise ValueError()
-    with HTTPServer(("127.0.0.1", 0), Registration) as app:
-        app.manifest = manifest(host, name, app.server_port)
-        app.state = secrets.token_hex(32)
-        app.timeout = 2
-        app.envelope = None
-        app.done = False
+    with serve(host, name, key, port, state) as app:
         print(f"http://127.0.0.1:{app.server_port}/", flush=True)
         deadline = time.monotonic() + 1200
         while time.monotonic() < deadline and not app.done:
@@ -117,6 +123,7 @@ def main(host, name):
 
 if __name__ == "__main__":
     try:
-        main(*sys.argv[1:])
+        host, name = sys.argv[1:]
+        main(host, name)
     except Exception:
         sys.exit("Registration failed. Check the public key, SSH and OpenSSL before retrying.")

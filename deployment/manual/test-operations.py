@@ -1,10 +1,12 @@
 """Offline tests only. Never connect to SSH, GitHub, Docker or a database."""
 import importlib.util
+import http.client
 import os
 from pathlib import Path
 import secrets
 import stat
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -103,7 +105,27 @@ class OperatorTests(unittest.TestCase):
         key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
         pub = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
         code = secrets.token_hex(20).encode()
-        envelope = register.encrypt(pub, code)
+        with register.serve("example.com", "Production", pub) as server:
+            client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            def get(path):
+                thread = threading.Thread(target=server.handle_request)
+                thread.start()
+                try:
+                    client.request("GET", path)
+                    response = client.getresponse()
+                    response.read()
+                    return response.status, response.getheader("Location")
+                finally:
+                    client.close()
+                    thread.join(5)
+            self.assertEqual(get("/")[0], 200)
+            get("/finish?state=wrong&code=" + code.decode())
+            self.assertIsNone(server.envelope)
+            query = urlencode(dict(state=server.state, code=code.decode()))
+            self.assertEqual(get("/finish?" + query), (303, "/ready"))
+            envelope = server.envelope
+            self.assertEqual(get("/ready")[0], 200)
+            self.assertTrue(server.done)
         self.assertEqual(len(envelope), 384)
         self.assertTrue(key.decrypt(envelope, padding.OAEP(
             mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)) == code)
