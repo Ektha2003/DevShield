@@ -41,3 +41,40 @@ Commands used an isolated source archive and temporary directories. Paths, host 
 The maintainer approved initial deployment and reported success. Independent SSH checks still showed an empty backend directory, no installed site directory and no listeners for API or HTTP testing. Loopback requests were refused. The external HTTP health request timed out. A shorter checksum-checked launcher was staged for the operator. No live backup, migration, least-privilege database login, API startup or Apache reload can be confirmed from this observation. The pre-existing PostgreSQL version and health are operator-reported. Port 5432 was absent from host listening sockets. Docker publication still needs privileged verification.
 
 Live landing, SPA refresh, health, API, WebSocket, OAuth, installation, sync, IntentLock, CodeRipple, webhook and Check Run tests remain pending. Do not reuse this rehearsal as evidence of live deployment. See [credential rotation and TLS prerequisites](../../deployment/manual/security.md). No password rotation, site replacement, CI/CD changes or shared GitHub changes were made.
+
+## 16 December 2026 · operator retry and live deployment
+
+Prompt excerpt from the maintainer
+
+> done, I ran the command in aaPanel root terminal. Please check now and continue the VPS deployment.
+
+The operator's transcript confirmed the preflight, archive hash, database dump and configuration snapshots. The first installation stopped after backup. The outer launcher only reported its own line number. The original private build log later matched the missing shared library name. A checksum-verified Linux Node 26.15.0 executable listed `libatomic.so.1` in `readelf -d`. A read-only inspection of the six Linux amd64 ASP.NET 10.0.16 image layers found no matching library.
+
+[Repair 37b1309](https://github.com/Ektha2003/DevShield/commit/37b130936bf03d9e0afd81585bb6d1522aa218db) updated both Dockerfiles to copy the Node runtime dependency and run an actual TypeScript analyzer fixture under the image user. The manual installer reports the failed stage, rechecks that the database is empty and supports an explicit retry with a verified backup. The changed scripts and tests are under `deployment/manual`. No application schema, credential or workflow changes were needed.
+
+| Check | Observed result |
+| --- | --- |
+| `bash deployment/manual/test-resume.sh` | Valid backup passed. Migration already started, changed .env, invalid dump and absent dump were rejected using isolated fixtures. |
+| `bash -n`, `scp`, `sha256sum` | Verified the repair and the original release inputs before root execution. |
+| `bash ./install.sh --resume-build` in the operator's verified release | Existing backups checked, runtime image built, seven EF migrations and 33 public application tables matched the original manifests. Hangfire job table verified. The operator's output confirmed a connection as the restricted runtime user, no published PostgreSQL port and a validated graceful Apache reload. No raw DB records were collected. |
+| `ss -lnt`, `curl` on VPS loopback and `sha256sum` compared with `Get-FileHash` | API bound to 127.0.0.1 port 5080. No listener on 5432. HTTP testing site returned 200 for the landing page, docs and direct workspace URLs. All ten served files matched the release. Both health paths returned Healthy. Anonymous identity returned 401. HTTP login, webhook POST and SignalR negotiation returned 403. |
+| `curl.exe` from outside the VPS | Temporary 8081 health request timed out twice. No firewall rules changed. A local SSH forwarding test was rejected by execution policy. |
+| Local Playwright Chromium rendering of the matching release | Landing, docs navigation, refresh and signed-out route passed with controlled HTTP responses. No page errors. |
+| `gh run watch 49733274602 --exit-status --interval 10` | [Existing isolated CI run passed](https://github.com/Ektha2003/DevShield/actions/runs/49733274602) in 72 seconds with a checkout action runtime warning. This tests the repository's separate disposable topology. |
+
+The operator approved a dedicated HTTPS vhost on the existing DNS name only if unused. The site installer checks the existing name mappings, backs up DevShield files and checks Apache configuration and default sites before reloads. `bash deployment/manual/test-https-guards.sh` passed with synthetic exact names, aliases, wildcards and changed defaults. The first interactive attempt passed the HTTP challenge path probes. The operator entered cancel at the email prompt. The script restored the temporary test configuration and the public hostname continued to present an expired, mismatched certificate at that point.
+
+### HTTPS verification after retry
+
+The operator reran the verified `https-site.sh` from the release directory, registered with Certbot and obtained a trusted certificate. Apache syntax, API health, migration history, the low-privilege connection and the closed temporary listener were confirmed in the operator transcript. The HTTPS operation is manual. It did not add a deployment workflow or a certificate renewal timer.
+
+| Check | Result |
+| --- | --- |
+| `openssl s_client -verify_hostname HOST -verify_return_error` with SNI and `openssl x509 -noout -dates -issuer` | Let's Encrypt issuer, valid through 16 March 2027 05:26 UTC |
+| `curl --resolve HOST:443:ADDRESS https://HOST/health` on the VPS | Healthy, 200 over both IPv4 and IPv6 with certificate verification enabled |
+| `curl.exe --noproxy "*"` from the external Windows machine | 308 from HTTP to HTTPS. HTTPS health, landing page, docs and direct repository route returned 200. Identity returned 401. |
+| Playwright Chromium against the public HTTPS hostname, without request interception or TLS exceptions | Landing and login link rendered. Docs navigation and reload passed. Direct PR route required a session. No page errors. |
+| `ss -lnt` after cutover | The API remained on loopback, with neither 8081 nor 5432 listening on the host. |
+| Initial pre-credential probes | OAuth start and webhook endpoint returned 503. Same-origin SignalR negotiation returned 403 with no GitHub public origin configured. No active session was available. |
+
+A signed read-only GitHub App request verified the existing App identity and client pairing, three active installations, subscribed events and repository permissions. The shared webhook was still pointed to the development tunnel at that time. No tokens, webhook bodies or account details are included here.

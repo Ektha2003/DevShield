@@ -67,6 +67,31 @@ If the check fails, keep the admin socket available, repeat the password step wi
 
 ## Trusted HTTPS without buying a domain
 
+### Dedicated hostname on the existing aaPanel host
+
+For a verified DNS name already pointing at the host, the release includes an interactive `https-site.sh` operator script. Use it **instead of** the manual vhost templates below. Run only after hostname approval and a successful HTTP smoke test. From the root-owned release directory, run `bash https-site.sh HOST`. If the release predates this script, verify a root-owned copy against its release checksum and pass its absolute path to Bash from the same directory. Review Certbot account and terms prompts in the root terminal. Never paste account information into public evidence.
+
+- The script checks Apache's active names, aliases and existing default sites on 80 and 443. Run `bash deployment/manual/test-https-guards.sh` on Linux to exercise these checks with synthetic vhost listings. The script refuses existing names and compares the defaults before each graceful reload.
+- The script uses a pinned [Certbot container](https://eff-certbot.readthedocs.io/en/stable/install.html#running-with-docker) and a separate webroot. A temporary file must be accessible on all DNS addresses, including [IPv6](https://letsencrypt.org/docs/ipv6-support/). Certificate material stays under `/opt/devshield/tls`. Only the challenge folder is public. The root-only backup includes the runtime settings, hostname, HTTP test vhost and main Apache configuration.
+- The script changes only the API's accepted hostname and restarts the API through the app-only Compose project. After trusted HTTPS, SPA and anonymous API checks, the dedicated port 80 vhost redirects to HTTPS except for ACME challenges. The DevShield 8081 listener is removed. Failure triggers recovery of the affected DevShield files and a validated graceful reload. Check the reported stage before retrying. A root terminal disconnect or an unsuccessful recovery requires operator review.
+- Verify externally using `curl -fsS https://HOST/health`, direct refresh on `https://HOST/app/repositories`, and an anonymous GET to `https://HOST/api/v1/auth/me` expecting 401. Confirm that HTTP redirects. Do not enter credentials before confirming that the certificate is trusted and identity settings are ready.
+
+The script does not install a renewal timer. Before certificate expiry, verify renewal with the same storage and a dry run. Use the following in a root shell from the release directory with the reviewed script. For a real renewal, remove `--dry-run`, validate Apache with `/www/server/apache/bin/apachectl -t` and gracefully reload with `/www/server/apache/bin/apachectl -k graceful`. Keep the webroot and review certificate expiration regularly.
+
+```bash
+docker run --rm \
+  -v /opt/devshield/tls/conf:/etc/letsencrypt \
+  -v /opt/devshield/tls/work:/var/lib/letsencrypt \
+  -v /opt/devshield/tls/log:/var/log/letsencrypt \
+  -v /opt/devshield/acme:/webroot \
+  certbot/certbot@sha256:dcbbd3a80e18b7f36b2c901ccacf48902a6403feab191f8cc9807a106bd0b52c \
+  renew --dry-run
+```
+
+To roll back after a successful cutover, first isolate login and webhooks. Move only the dedicated `zzzz-devshield-acme.conf` and `zzzz-devshield-https.conf` out of the Apache include directory. Restore the saved hostname and runtime settings from the matching HTTPS backup. Keep the API private and recreate only the API using the base Compose configuration. Restore the archived test vhost only with approval for temporary HTTP testing. Validate Apache and compare the previous default sites before a graceful reload. Preserve the database and certificates.
+
+### Other certificate options
+
 - A maintainer-controlled free name from [Duck DNS](https://www.duckdns.org/) pointing to the VPS allows a dedicated name-based Apache vhost. Verify A and any AAAA records, existing vhosts and ownership before choosing a name. Keep the DNS update token private. This is the preferred option on a shared Apache server.
 - A [Let's Encrypt IP certificate](https://letsencrypt.org/2026/03/11/shorter-certs-certbot) needs Certbot 5.4 or newer for webroot, the shortlived profile, frequent automated renewal and a validated reload hook. The challenge requires public port 80. Raw IP clients may hit the default TLS vhost on a shared address. Do not change the default site or interrupt existing listeners. Use this only if the operator can isolate IP validation and TLS selection.
 

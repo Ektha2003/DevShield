@@ -46,6 +46,16 @@ This path is for a single Ubuntu x86-64 server with an existing private PostgreS
 
 ## Diagnosis and rollback
 
+### Before the first migration
+
+The bootstrap line number belongs to the wrapper. For example, the last message about configuration snapshots puts the failure between the backup and migration stages. Keep raw logs in the root-only backup directory. A build error can occur while resolving an image, fetching dependencies or running the final analyzer check. The Node executable needs `libatomic.so.1`. Both API Dockerfiles copy the library from the same Node build stage, refresh the loader cache and run a small TypeScript fixture as the unprivileged runtime user.
+
+If the installer stopped after backup but before creating `runtime.env`, correct the failed prerequisite and run `bash install.sh --resume-build` **from the already verified root-owned release**. Older releases require the reviewed installer and Dockerfile repair first. Do not repeat the initial archive launcher. The retry requires the original backup catalog, checks the dump with pg_restore, compares configuration snapshots, checks for a fresh database and refuses prior migration or grant logs. Logs go to a separate retry directory. Existing backup files are preserved. A failed backup or a changed configuration needs separate review.
+
+Run `bash deployment/manual/test-resume.sh` in the checkout to exercise backup guards against disposable fixtures without a Docker daemon.
+
+### After runtime settings exist
+
 Use this helper in the root release directory. Never display interpolated configuration.
 
 ```bash
@@ -58,7 +68,7 @@ bash verify.sh api
 bash verify.sh
 ```
 
-Review root-only build, migration and grant logs in the backup folder. Review API logs locally with `dc logs --tail 60 api`. Do not share raw logs. If installation stopped before the runtime file was created and the database is still empty, address the failed prerequisite and rerun `bash install.sh` in the same verified directory. After the runtime file exists, inspect migration state before any retry. Do not delete it. Only resume migration after review with `dc --profile maintenance run --rm --no-deps migrate`. Never run seed or reset.
+Review root-only build, migration and grant logs in the backup folder or the reported retry directory. Review API logs locally with `dc logs --tail 60 api`. Do not share raw logs. Inspect migration state before any retry. Preserve the runtime file. Only resume migration after review with `dc --profile maintenance run --rm --no-deps migrate`. Never run seed or reset.
 
 For initial rollback, move only the new test vhost out of the Apache include directory. Validate then gracefully reload. If validation fails, restore the file and investigate. Stop only this release's API. Preserve PostgreSQL, the new schema, runtime credentials, site files and backups.
 
@@ -79,4 +89,4 @@ dc stop api
 
 For later releases, restore the prior verified static files and image only if schema-compatible. For incompatible schema, pause writes, preserve another dump, restore the reviewed backup to a separate isolated database and verify before an approved cutover. Never run `down -v`, drop the live database, or use a destructive restore on this volume.
 
-See [owner rotation and HTTPS cutover](security.md) and [deployment evidence](../../codex-evidence/07-ship/manual-vps.md).
+See [owner rotation and HTTPS cutover](security.md) and [deployment evidence](../../codex-evidence/07-ship/manual-vps.md). After HTTPS cutover the temporary vhost is disabled. Use `bash verify.sh api` for private probes, then check the public HTTPS URLs. The full HTTP test requires the temporary listener.

@@ -13,7 +13,7 @@ if (Test-Path "$api/appsettings.Development.json") {Remove-Item -LiteralPath "$a
 if ((Get-Content "$api/appsettings.json" -Raw | ConvertFrom-Json).PSObject.Properties.Name | Where-Object {$_ -notin 'AllowedHosts','Logging'}) {throw 'Review appsettings before release'}
 New-Item -ItemType Directory -Path "$Package/analyzer" -Force | Out-Null
 Copy-Item tools/typescript-analyzer/package*.json,tools/typescript-analyzer/index.mjs "$Package/analyzer"
-foreach ($file in 'Dockerfile','.dockerignore','compose.yaml','https.yaml','role.py','grants.sql','http.conf','https.conf','install.sh','verify.sh') {
+foreach ($file in 'Dockerfile','.dockerignore','compose.yaml','https.yaml','role.py','grants.sql','http.conf','https.conf','install.sh','verify.sh','https-site.sh') {
     [IO.File]::WriteAllText("$Package/$file", [IO.File]::ReadAllText("$PSScriptRoot/$file").Replace([string][char]13,''))
 }
 function Write-ReleaseLines($name, $items) {
