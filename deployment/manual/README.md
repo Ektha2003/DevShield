@@ -27,13 +27,17 @@ This path is for a single Ubuntu x86-64 server with an existing private PostgreS
    cd <revision>
    install -m 600 /home/devshield-deploy/staging/devshield-<revision>.tar.gz release.tgz
    echo '<local-sha256>  release.tgz' | sha256sum -c -
-   tar --no-same-owner -xzf release.tgz
+   tar --no-same-owner --no-same-permissions -xzf release.tgz
    chmod 700 .
+   test "$(stat -c %u:%a role.py)" = 0:600
+   test "$(stat -c %u:%a verify.sh)" = 0:600
    bash install.sh
    )
    ```
 
-3. This installer is deliberately for the **first deployment to an empty database**. Stop if guards fail. Do not overwrite another release or assume an interrupted migration can be rolled back by deleting its files. Keep backups and logs private. No need to paste passwords, raw logs, Compose renderings or Docker inspect output. The commands below are run from the root-owned release directory.
+3. Keep the restrictive umask and [GNU tar permission option](https://man7.org/linux/man-pages/man1/tar.1.html) together. Windows archives can record group and other write permissions. Check the modes before running any helper. For an existing installation, see [helper recovery](security.md#operator-script).
+
+4. This installer is deliberately for the **first deployment to an empty database**. Stop if guards fail. Do not overwrite another release or assume an interrupted migration can be rolled back by deleting its files. Keep backups and logs private. No need to paste passwords, raw logs, Compose renderings or Docker inspect output. The commands below are run from the root-owned release directory.
 
 ## Configuration and database
 

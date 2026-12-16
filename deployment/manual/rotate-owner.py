@@ -1,8 +1,12 @@
 """Run with python3 -I from the verified, root-owned release in aaPanel."""
+import argparse
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
 import secrets
+import shutil
+import stat
 import subprocess as sp
 import sys
 import tempfile
@@ -55,26 +59,84 @@ def sync_directory():
         os.close(fd)
 
 
-def rotate(prepare_app):
+def check_path(item, directory=False, mode=None, allow_archive_mode=False):
+    info = item.lstat()
+    kind = stat.S_ISDIR if directory else stat.S_ISREG
+    if not kind(info.st_mode) or info.st_uid or (not directory and info.st_nlink != 1):
+        raise ValueError()
+    actual = stat.S_IMODE(info.st_mode)
+    if mode is not None and actual != mode:
+        raise ValueError()
+    if actual & 0o7022 and not (allow_archive_mode and actual in (0o666, 0o664)):
+        raise ValueError()
+    return actual
+
+
+def check_helpers(cwd, hashes, check_only):
+    global stage
+    changes = []
+    for index, name in enumerate(("role.py", "verify.sh")):
+        item = cwd / name
+        stage = name + " ownership, type or mode"
+        mode = check_path(item, allow_archive_mode=bool(hashes))
+        if hashes:
+            stage = name + " checksum"
+            if sha256(item.read_bytes()).hexdigest() != hashes[index]:
+                raise ValueError()
+        if mode & 0o022:
+            print(f"{name} verified, mode {mode:04o} requires tightening.", flush=True)
+            changes.append(item)
+    if changes:
+        if check_only:
+            stage = "helper permissions (read-only check)"
+            raise ValueError()
+        stage = "helper backup and mode repair"
+        backup = Path(tempfile.mkdtemp(prefix="helpers-", dir=BASE / "backups"))
+        for item in changes:
+            shutil.copy2(item, backup)
+        for item in changes:
+            item.chmod(0o600)
+            check_path(item, mode=0o600)
+        print("Verified helpers backed up and restricted to root.", flush=True)
+
+
+def rotate(prepare_app, hashes=None, check_only=False):
     global stage
     os.umask(0o077)
     env = BASE / ".env"
     pending = BASE / ".env.next"
     cwd = Path.cwd()
-    if os.getuid() or cwd.parent != BASE / "backend" or pending.exists():
+    stage = "root and release directory check"
+    if os.getuid() or cwd.parent != BASE / "backend" or not re.fullmatch("[a-f0-9]{12}", cwd.name):
         raise ValueError()
-    for item in (cwd, cwd / "role.py", cwd / "verify.sh", env, BASE / "backups", BASE / "secrets"):
-        if item.is_symlink() or item.stat().st_uid or item.stat().st_mode & 0o022:
+    for folder in (BASE, cwd.parent, cwd, BASE / "backups", BASE / "secrets"):
+        stage = folder.name + " directory ownership or mode"
+        check_path(folder, directory=True, mode=None if folder in (BASE, cwd.parent) else 0o700)
+    stage = "existing .env.next (inspect previous rotation)"
+    if os.path.lexists(pending):
+        raise ValueError()
+    stage = ".env ownership, type or mode"
+    check_path(env, mode=0o600)
+    if prepare_app:
+        stage = "registration key already present"
+        if any(os.path.lexists(p) for p in (BASE / "secrets/registration.key", BASE / "backend/registration.pub")):
             raise ValueError()
-    if env.stat().st_mode & 0o777 != 0o600:
-        raise ValueError()
+        stage = "OpenSSL availability"
+        run("openssl", "version", stdout=sp.DEVNULL)
+    check_helpers(cwd, hashes, check_only)
+    stage = "SCRAM helper import"
     sys.path.insert(0, str(cwd))
     from role import verifier
 
-    run("bash", "verify.sh", "api")
+    stage = "schema, API or private port verification"
+    run("bash", "verify.sh", "api", stdout=sp.DEVNULL)
+    stage = "database environment format"
     old = env.read_bytes()
     password = secrets.token_hex(32)
     replacement = replace_owner(old, password)
+    if check_only:
+        print("Read-only preflight passed. No password change attempted.")
+        return
     stage = "private network authentication preflight"
     image = run("docker", "inspect", "--format", "{{.Image}}", DB, stdout=sp.PIPE).stdout.decode().strip()
     probe(image, secrets.token_hex(32), False)
@@ -119,8 +181,11 @@ def rotate(prepare_app):
 if __name__ == "__main__":
     stage = "preflight"
     try:
-        if sys.argv[1:] not in ([], ["--prepare-app"]):
-            raise ValueError()
-        rotate(bool(sys.argv[1:]))
+        parser = argparse.ArgumentParser(allow_abbrev=False)
+        parser.add_argument("--prepare-app", action="store_true")
+        parser.add_argument("--check", action="store_true")
+        parser.add_argument("--secure-helpers", nargs=2, metavar=("ROLE_SHA256", "VERIFY_SHA256"))
+        options = parser.parse_args()
+        rotate(options.prepare_app, options.secure_helpers, options.check)
     except Exception:
         sys.exit("Stopped during " + stage + ". Do not retry automatically.")

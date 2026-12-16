@@ -93,3 +93,18 @@ Under `deployment/manual`, `rotate-owner.py` prepares the approved root-only ope
 | `cd staging && python3 -IB test-operations.py` as the limited VPS user | 10 passed |
 
 The tests exercised synthetic data, real RSA encryption and decryption, env parsing, OAuth state, permission checks and mocked network and Compose behavior. They did not submit GitHub registration, change the production role, start a container, verify real delivery or publish a Check Run. Operator confirmation and live integration outcomes must be recorded separately.
+
+### Owner rotation and release permissions
+
+The operator reported “Stopped during preflight. Do not retry automatically.” from the [first rotation helper](https://github.com/Ektha2003/DevShield/commit/99115d5741d921b85a763152badb1d5cc5ffb233). No pending replacement file was present. The limited account could inspect the uploaded archive but could not inspect the installed helpers inside the private release. The original archive recorded 0666 for both helpers. Independent workstation hashes matched the archive entries.
+
+The operator ran the corrected, checksum-verified script with `--prepare-app --secure-helpers ROLE_SHA256 VERIFY_SHA256`. The aaPanel transcript confirmed both installed files had mode 0666, their hashes matched, and they were backed up and restricted. The dump catalog passed. The new owner login succeeded on the private network. Schema, Hangfire, the restricted API login and port checks passed. The temporary registration public key was generated. No database recreation or local configuration change was required.
+
+| Verification | Observed result |
+| --- | --- |
+| `python -IB deployment/manual/test-operations.py` | Windows passed 11, skipped the POSIX mode test |
+| `python3 -IB` with the same suite pointing to the staged v2 script | Ubuntu passed all 12, including read-only refusal, mismatched digest refusal and backup before mode repair |
+| `umask 077`, `tar --no-same-owner --no-same-permissions` on the two helper entries, then `stat` and `sha256sum` | Disposable limited-user extraction produced 0600 with both hashes unchanged |
+| HTTPS health and `ss -lnt` | Healthy, loopback API only, no host listeners on the temporary HTTP or database ports |
+
+The updated [installation](../../deployment/manual/README.md) and [recovery](../../deployment/manual/security.md) instructions cover this failure. The separate private GitHub App registration reached GitHub's account confirmation page. No production sign-in or App installation was verified at that point.

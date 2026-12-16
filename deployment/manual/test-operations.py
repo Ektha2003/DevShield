@@ -1,7 +1,10 @@
 """Offline tests only. Never connect to SSH, GitHub, Docker or a database."""
 import importlib.util
+import os
 from pathlib import Path
 import secrets
+import stat
+import tempfile
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -24,6 +27,44 @@ enable = load("enable-app")
 
 
 class OperatorTests(unittest.TestCase):
+    def test_helper_path_guards(self):
+        with patch.object(Path, "lstat") as info:
+            for mode, uid, links in [(stat.S_IFREG | 0o600, 1, 1), (stat.S_IFLNK | 0o600, 0, 1),
+                                     (stat.S_IFREG | 0o600, 0, 2), (stat.S_IFREG | 0o777, 0, 1)]:
+                info.return_value = os.stat_result((mode, 1, 1, links, uid, 0, 1, 1, 1, 1))
+                with self.assertRaises(ValueError):
+                    owner.check_path(Path("role.py"), allow_archive_mode=True)
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX file modes")
+    def test_archive_mode_recovery(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(owner, "BASE", Path(root)):
+            cwd = Path(root)
+            (cwd / "backups").mkdir()
+            helpers = [cwd / name for name in ("role.py", "verify.sh")]
+            for item in helpers:
+                item.write_bytes(item.name.encode())
+                item.chmod(0o666)
+            hashes = [owner.sha256(item.read_bytes()).hexdigest() for item in helpers]
+            original = Path.lstat
+
+            def root_owned(path):
+                fields = list(original(path))
+                fields[stat.ST_UID] = 0
+                return os.stat_result(fields)
+
+            with patch.object(Path, "lstat", root_owned):
+                for expected, dry in [(None, False), (hashes, True), ([hashes[0], "wrong"], False)]:
+                    with self.assertRaises(ValueError):
+                        owner.check_helpers(cwd, expected, dry)
+                    self.assertFalse(list((cwd / "backups").iterdir()))
+                    self.assertTrue(all(stat.S_IMODE(p.stat().st_mode) == 0o666 for p in helpers))
+                owner.check_helpers(cwd, hashes, False)
+                owner.check_helpers(cwd, None, True)
+                backup, = (cwd / "backups").iterdir()
+                for path in helpers:
+                    self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+                    self.assertEqual(path.read_bytes(), (backup / path.name).read_bytes())
+
     def test_owner_only(self):
         password = secrets.token_hex(32)
         source = b"POSTGRES_DB=devshield\r\nPOSTGRES_PASSWORD=before\r\nPOSTGRES_USER=devshield\n"
