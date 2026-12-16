@@ -6,6 +6,18 @@ Neither operation runs during HTTP deployment. Each needs separate operator appr
 
 Schedule the rotation before enabling production traffic. Confirm all jobs using the owner account, especially any external backup tool. The API uses a separate login. Preserve the original volume, database container, local development connection string and role ownership. Updating a Compose env file alone cannot change a password in an initialized cluster.
 
+### Operator script
+
+Use the aaPanel root terminal in the verified, root-owned release directory. Copy [rotate-owner.py](rotate-owner.py) to an unused root-only path, verify its SHA-256 against the workstation copy and run `python3 -IB /root/devshield-rotate.py` **once**. Add `--prepare-app` only when preparing the independent App registration described below. Never source the database environment file into your shell.
+
+The script checks the live schema and restricted API login, confirms that a random password is rejected over the private bridge, backs up the original file and verifies a fresh dump catalog. It generates 32 random bytes on the server and writes the replacement settings to a private sibling file. Only the SCRAM verifier goes to PostgreSQL. A successful private TCP login must precede atomic replacement of the settings. The final check verifies the existing API login and private port bindings. This does not revoke existing database sessions. Review any other tools using the owner account and keep old backups protected.
+
+On failure, stop and record the stage. Before staging, no role change has been attempted. If `.env.next` exists, preserve it and the backup. Test the staged password with step 3 below. If the login fails, have the operator inspect the network and apply the staged credential with the administrative socket before retrying verification. After replacement check API health independently. A failure during transfer key generation requires only key recovery. Do not rotate a second time to create the key.
+
+### Alternative manual rotation
+
+Skip this section after successful scripted rotation.
+
 1. Use a password manager on the administrator's machine to generate and retain a random 64-character hexadecimal password. Use the aaPanel root terminal with command tracing off. Confirm the existing local socket login works and prepare a protected backup and replacement file. This block uses hidden input and rejects ambiguous .env files.
 
 ```bash
@@ -121,7 +133,7 @@ Confirm the actual fullchain and key paths. Replace both __HOST__ and path place
 
 ## GitHub enablement after successful TLS verification
 
-Use [the registration guide](../../docs/github-app-setup.md) for least-privilege permissions and event subscriptions. The existing App is shared. Coordinate the change to setup and webhook delivery with affected installation owners. Prefer a dedicated production OAuth registration. Keep the development registration intact.
+Use a **separate private production GitHub App**. Leave the existing shared App, development tunnel and local OAuth registration intact. Use the production App's OAuth credentials for both sign-in and installation claims. See [the registration guide](../../docs/github-app-setup.md) for permissions.
 
 | Field | Production value |
 | --- | --- |
@@ -131,8 +143,31 @@ Use [the registration guide](../../docs/github-app-setup.md) for least-privilege
 | GitHub App signed webhook | `https://HOST/api/webhooks/github` |
 | Existing installation claim | Starts with authenticated POST to `/api/v1/github/claims/start`, returns through the App callback |
 
-1. Use a new production signing key already generated for this server. Never reuse exposed OAuth, JWT or webhook secrets. Verify the local App ID and slug match the override. Provision a dedicated GitHub App PEM at `/opt/devshield/secrets/github.pem` with mode 0400, readable by container UID 1654. Never send the PEM through chat. Keep the secrets directory root-only.
-2. Back up `runtime.env` and change only PUBLIC_HOST to the verified hostname without a scheme or slash. Keep BRIDGE_GATEWAY aligned with the actual Docker proxy. Store OAUTH_ID, OAUTH_SECRET, APP_CLIENT_ID, APP_CLIENT_SECRET and WEBHOOK_SECRET in root-only `/opt/devshield/secrets/github.env` mode 0600. The first pair is for login and the second for installation claims. Use PUBLISH_CHECKS=false until check publishing is approved. The override maps these values onto the actual application keys. Do not print Compose configuration.
+### One-time registration
+
+1. Use an approved private personal App name and the verified HTTPS hostname. Check that the server has Python 3, OpenSSL and the Python cryptography package. Run `python -IB deployment/manual/test-operations.py -v` locally. The optional transfer key step above stores a temporary RSA key under the root-only secrets directory. If preparing registration separately, use the following root commands only when neither file exists.
+
+```bash
+(
+set -eu
+umask 077
+cd /opt/devshield
+test ! -e secrets/registration.key
+test ! -e backend/registration.pub
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/registration.key
+openssl pkey -in secrets/registration.key -pubout -out backend/registration.pub
+chmod 644 backend/registration.pub
+)
+```
+
+2. On the trusted workstation run `python -IB deployment/manual/register-app.py HOST APP-NAME` with OpenSSL, the configured SSH alias and an already trusted host key. Open the displayed loopback address within 20 minutes. Review the name and account before creating the App. The [GitHub manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest) sends the one-time code back to the workstation. The helper validates state, encrypts the code with RSA-OAEP and sends only ciphertext to staging. Never paste callback URLs into chat. Complete conversion within GitHub's one-hour limit.
+3. Stage `enable-app.py` and `https.yaml`. From aaPanel, in the root-owned release, create a fresh private directory under `/root`. Copy those two files and `registration.enc` there with mode 0600. Verify all three checksums against the workstation results **after copying**. Run `python3 -IB /root/PRIVATE-DIR/enable-app.py OWNER EXPECTED-SLUG ENCRYPTED-FILE-SHA256`. Use the exact lower-case GitHub slug. This redeploys only the API. Use the base Compose file for rollback.
+4. The server exchanges the code directly with GitHub. A private pending file allows recovery after a successful exchange. Identity, permissions, events, callback origin, hook configuration, API health and signature checks must pass. A failure during activation attempts to restore the previous override and base API. Keep pending files private. Resolve the reported stage before resuming. On success the temporary key and pending file are retired. Test a real delivery after installing on a selected demo repository. Synthetic ping events verify signature handling only.
+
+### Configuration and manual restart
+
+1. Use the independent production signing key already generated for this server. The production App PEM belongs at `/opt/devshield/secrets/github.pem` with mode 0400, readable by container UID 1654. Keep the secrets directory root-only.
+2. Verify PUBLIC_HOST matches the deployed hostname without a scheme or slash. Keep BRIDGE_GATEWAY aligned with the actual Docker proxy. The private `/opt/devshield/secrets/github.env` file holds APP_ID, APP_SLUG, APP_CLIENT_ID, APP_CLIENT_SECRET, WEBHOOK_SECRET and PUBLISH_CHECKS. Use mode 0600 and keep PUBLISH_CHECKS=false until check publishing is approved. Do not print Compose configuration.
 3. In the release directory, validate and apply the override only for the API.
 
 ```bash

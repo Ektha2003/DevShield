@@ -78,3 +78,18 @@ The operator reran the verified `https-site.sh` from the release directory, regi
 | Initial pre-credential probes | OAuth start and webhook endpoint returned 503. Same-origin SignalR negotiation returned 403 with no GitHub public origin configured. No active session was available. |
 
 A signed read-only GitHub App request verified the existing App identity and client pairing, three active installations, subscribed events and repository permissions. The shared webhook was still pointed to the development tunnel at that time. No tokens, webhook bodies or account details are included here.
+
+## 16 December 2026 · Separate production identity
+
+The operator chose “Keep the shared App unchanged and use a separate production App” and “Approve owner password rotation through aaPanel”. Codex (GPT-6, exact variant and reasoning effort require manual confirmation) checked GitHub's App list and verified that the registration action was available. The existing development installation and tunnel remain unchanged. [HTTPS revision 89dfab2](https://github.com/Ektha2003/DevShield/commit/89dfab26aa75805f2a7abedcbeaeee7b8c8b600c) passed [Compose smoke](https://github.com/Ektha2003/DevShield/actions/runs/49735149108).
+
+Under `deployment/manual`, `rotate-owner.py` prepares the approved root-only operation with a dump, SCRAM verifier, private login probe and atomic settings replacement. `register-app.py`, `enable-app.py` and `https.yaml` separate production from development. The intended browser handoff carries an encrypted registration code. Only the server exchanges it for credentials. See [operator and recovery steps](../../deployment/manual/security.md).
+
+| Command or check | Observed result |
+| --- | --- |
+| `ssh -o BatchMode=yes devshield-vps` with identity and HTTPS health probes | Expected limited account and host, health returned Healthy |
+| `Get-FileHash` and server `sha256sum` after SCP | Matched for the rotation helper, activation helper and override |
+| `python -IB deployment/manual/test-operations.py -v` on Windows | 10 passed |
+| `cd staging && python3 -IB test-operations.py` as the limited VPS user | 10 passed |
+
+The tests exercised synthetic data, real RSA encryption and decryption, env parsing, OAuth state, permission checks and mocked network and Compose behavior. They did not submit GitHub registration, change the production role, start a container, verify real delivery or publish a Check Run. Operator confirmation and live integration outcomes must be recorded separately.

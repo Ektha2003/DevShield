@@ -4,10 +4,10 @@ services:
     environment:
       PublicAppUrl: https://${PUBLIC_HOST:?}
       GitHub__PublicOrigin: https://${PUBLIC_HOST:?}
-      GitHub__AppSlug: devshield-codeprotection
-      GitHub__AppId: "6150031"
-      GitHub__ClientId: ${OAUTH_ID:?}
-      GitHub__ClientSecret: ${OAUTH_SECRET:?}
+      GitHub__AppSlug: ${APP_SLUG:?}
+      GitHub__AppId: "${APP_ID:?}"
+      GitHub__ClientId: ${APP_CLIENT_ID:?}
+      GitHub__ClientSecret: ${APP_CLIENT_SECRET:?}
       GitHub__AppClientId: ${APP_CLIENT_ID:?}
       GitHub__AppClientSecret: ${APP_CLIENT_SECRET:?}
       GitHub__WebhookSecret: ${WEBHOOK_SECRET:?}
