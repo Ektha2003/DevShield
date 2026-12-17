@@ -4,6 +4,10 @@
 
 The client is a same-origin React + TypeScript SPA built with Vite and Tailwind. It defaults to a light palette across the landing page and workspace; users can switch the workspace to dark mode, and the preference persists. It has keyboard-visible controls, compact repository metadata, a labeled illustrative landing-page preview and no fabricated live metrics. It uses TanStack Query, Zustand, React Hook Form, Zod, React Flow, Recharts, Lucide icons and reusable shadcn-style primitives.
 
+### Repository details
+
+Scan and the owner-only Disconnect control share an action group with an 8 px gap. Both controls pause while either request is pending. Each recent scan shows its commit, timestamp and a native progress bar. Hover for the exact percentage or use a screen reader for the value. The badge records the outcome separately. A partial scan may reach 100% with coverage gaps. Narrow panels stack progress and the timestamp beneath the status and commit.
+
 ## API integration
 
 The integration was checked against a running local backend's `/openapi/v1.json` document (OpenAPI 3.1.1, 52 paths at the time of inspection) and backend DTO source where response details were needed. Calls remain relative (`/api/v1`, `/hubs/analysis`) for production reverse proxying. The client always includes same-origin cookies, retries one unauthorized request after refresh, attaches the CSRF marker to writes and reports ProblemDetails without surfacing raw response internals. GitHub access and installation tokens are never returned to the browser.

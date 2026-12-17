@@ -121,3 +121,48 @@ p.hint{margin:4px 10px 10px}
 .app-shell .list-row small, .app-shell .field-help, .app-shell .badge { font-size: 13px; }
 .app-shell .repo-card>b { font-size: 16px; }
 .app-shell :is(a,button,select,summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.repository-detail .heading { align-items: center; }
+.repository-detail .heading > :first-child { min-width: 0; flex: 1 1 18rem; }
+.repository-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.repository-actions .button { min-height: 40px; white-space: nowrap; }
+.scan-history { container-type: inline-size; }
+.scan-row {
+  display: grid;
+  grid-template-columns: 7rem 1fr minmax(8rem, 25%) 13rem;
+  gap: 10px 16px;
+  align-items: center;
+  padding: 14px 0;
+  font-size: 14px;
+}
+.scan-row + .scan-row { border-top: 1px solid var(--line); }
+.scan-row:last-child { padding-bottom: 0; }
+.scan-row time { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.scan-row progress {
+  --fill: var(--accent);
+  appearance: none;
+  background: var(--line);
+  color: var(--fill);
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.scan-row .tone-completed { --fill: var(--tone-ok-fg); }
+.scan-row .tone-partial { --fill: var(--tone-warn-fg); }
+.scan-row .tone-failed { --fill: var(--tone-danger-fg); }
+.scan-row .tone-cancelled { --fill: var(--muted); }
+.scan-row progress::-webkit-progress-bar { background: var(--line); }
+.scan-row progress::-webkit-progress-value { background: var(--fill); border-radius: inherit; }
+.scan-row progress::-moz-progress-bar { background: var(--fill); border-radius: inherit; }
+@container (max-width: 42rem) {
+  .scan-row { grid-template-columns: auto 1fr; }
+  .scan-row code { text-align: right; }
+  .scan-row progress, .scan-row time { grid-column: 1 / -1; }
+  .scan-row time { text-align: left; font-size: 13px; }
+}
+@media (max-width: 760px) {
+  .repository-detail .heading { align-items: stretch; flex-direction: column; }
+  .repository-detail .heading > :first-child { flex: none; }
+}

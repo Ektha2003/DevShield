@@ -202,6 +202,42 @@ test('configuration rules include a JSON pointer',async({page})=>{
   await expect.poll(()=>submitted).toMatchObject({rule:{type:'ProtectedConfiguration',selector:'/checkout/mode',path:'settings.json'}})
 })
 
+test('repository actions stay together and scan bars follow the API on desktop and mobile', async ({page})=>{
+  const completed = {id:'previous', status:'Completed', progress:100, commitSha:'abc123456789', createdAtUtc:'2026-12-11T03:00:00Z'}
+  const current = {...completed, id:'latest', status:'Running', progress:42, commitSha:'def456789012'}
+  let started = false
+  await workspace(page, async (route,path)=>{
+    if(path.endsWith('/scan') && route.request().method()==='POST'){
+      started = true
+      return route.fulfill({status:202,json:current})
+    }
+    if(path.endsWith('/scans'))return route.fulfill({json:{items:started?[current,completed]:[completed],nextCursor:null}})
+    if(path.endsWith('/endpoints')||path.endsWith('/files'))return route.fulfill({json:{scanId:'previous',page:empty}})
+    return route.fulfill({json:repository})
+  })
+  await page.goto('/app/repositories/'+repo)
+  const actions = page.getByRole('group',{name:'Repository actions'})
+  const scan = actions.getByRole('button',{name:'Scan'})
+  const disconnect = actions.getByRole('button',{name:'Disconnect'})
+  await expect(page.getByRole('progressbar',{name:/abc123456/})).toHaveJSProperty('value',100)
+  await scan.click()
+  await expect(page.getByRole('progressbar',{name:/def456789/})).toHaveJSProperty('value',42)
+  await expect(page.getByText('Running',{exact:true})).toBeVisible()
+  for (const width of [1440, 768, 375, 320]) {
+    await page.setViewportSize({width,height:850})
+    const left = await scan.boundingBox()
+    const right = await disconnect.boundingBox()
+    expect(right!.x - left!.x - left!.width).toBeCloseTo(8,0)
+    expect(right!.y).toBeCloseTo(left!.y,0)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.getByRole('button',{name:'Open navigation'}).click()
+  await page.getByRole('button',{name:'Switch to dark theme'}).click()
+  await page.getByRole('button',{name:'Close menu'}).press('Enter')
+  await expect(page.getByRole('button',{name:'Close menu'})).toHaveCount(0)
+  await expect(page.getByRole('progressbar',{name:/def456789/})).toBeVisible()
+})
+
 test('scan history and inventory load independently and use a pinned scan for pagination',async({page})=>{
   await workspace(page,(route,path)=>{
     if(path.endsWith('/scans'))return route.fulfill({json:{items:[{id:'snapshot',status:'Completed',commitSha:'123abc',progress:100,createdAtUtc:'2026-12-11'}],nextCursor:null}})

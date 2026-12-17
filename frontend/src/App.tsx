@@ -15,6 +15,7 @@ import Intents from './Intents'
 import { actionError, api, ApiError, type Analysis, type Finding, type Impact, type Repository, type User } from './api'
 import { useUi } from './store'
 import { Badge as StatusBadge } from './components/ui'
+import { toneClass } from './lib/tone'
 import './App.css'
 import Landing from './Landing'
 import './pull-requests.css'
@@ -114,19 +115,33 @@ function RepositoryDetail({user}:{user:User}){
   }})
   if(r.isPending)return <Load text="Loading repository"/>
   if(!r.data || r.isError)return <Missing text="Repository unavailable in this workspace."/>
-  return <div className="page">
-    <Heading tag="REPOSITORY" title={r.data.fullName} text={'Default branch · '+r.data.defaultBranch} action={<>
-      <button className="button primary" disabled={scan.isPending} onClick={()=>scan.mutate()}><RefreshCw size={15}/> {scan.isPending?'Requesting scan…':'Scan'}</button>
-      {w.role==='Owner'&&<button className="button outline small" disabled={disconnect.isPending} onClick={()=>{
-        if(window.confirm('Disconnect this repository from the workspace?'))disconnect.mutate()
-      }}>Disconnect</button>}
-    </>}/>
+  return <div className="page repository-detail">
+    <Heading tag="REPOSITORY" title={r.data.fullName} text={'Default branch · '+r.data.defaultBranch} action={
+      <div className="repository-actions" role="group" aria-label="Repository actions">
+        <button className="button primary" disabled={scan.isPending || disconnect.isPending} onClick={()=>scan.mutate()}>
+          <RefreshCw size={16} aria-hidden="true"/> {scan.isPending?'Requesting scan…':'Scan'}
+        </button>
+        {w.role==='Owner'&&<button className="button outline" disabled={disconnect.isPending || scan.isPending} onClick={()=>{
+          if(window.confirm('Disconnect this repository from the workspace?'))disconnect.mutate()
+        }}>Disconnect</button>}
+      </div>
+    }/>
     {scan.isError&&<p role="alert">{actionError(scan.error,'Scan could not be queued.')}</p>}
     {scan.data&&<p role="status">Scan request accepted for {scan.data.commitSha.slice(0,9)}.</p>}
     {disconnect.isError&&<p role="alert">Repository could not be disconnected.</p>}
-    <section className="panel"><h2>Recent scans</h2>
+    <section className="panel scan-history"><h2>Recent scans</h2>
       {scans.isError?<Missing text="Scan history could not be loaded."/>:scans.isPending?<Load text="Loading scans"/>:
-        scans.data.items.length?scans.data.items.map(s=><div className="list-row" key={s.id}><Badge tone={s.status}>{s.status}</Badge><code>{s.commitSha.slice(0,9)}</code><small>{s.progress}% · {new Date(s.createdAtUtc).toLocaleString()}</small></div>):
+        scans.data.items.length?scans.data.items.map(s=>{
+          const commit = s.commitSha.slice(0,9)
+          const created = new Date(s.createdAtUtc).toLocaleString()
+          return <div className="scan-row" key={s.id}>
+            <Badge tone={s.status}>{s.status}</Badge>
+            <code>{commit}</code>
+            <progress className={toneClass(s.status)} value={s.progress} max={100}
+              aria-label={`Scan progress for ${commit} on ${created}`} title={`${s.status} · ${s.progress}%`}/>
+            <time dateTime={s.createdAtUtc}>{created}</time>
+          </div>
+        }):
         <Empty title="No scan history" text="Queue a scan to index supported source files."/>}</section>
     {scans.isSuccess&&<>
       <section className="panel"><h2>API endpoints</h2>
