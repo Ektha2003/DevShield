@@ -1,0 +1,128 @@
+name: DevShield release
+on:
+  push:
+    branches: [main, fix/bugs]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'tools/typescript-analyzer/**'
+      - 'tests/**'
+      - 'docker-compose.prod.yml'
+      - 'deployment/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    uses: ./.github/workflows/compose-smoke.yml
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test the release and recovery guards
+        run: python3 -IB deployment/release/test_release.py
+      - name: Build and test against disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql
+          pw=$(openssl rand -hex 32)
+          echo "::add-mask::$pw"
+          sudo -u postgres psql -Xq -v ON_ERROR_STOP=1 <<SQL
+          CREATE ROLE devshield_test LOGIN PASSWORD '$pw';
+          CREATE DATABASE devshield_test OWNER devshield_test;
+          SQL
+          export DEVSHIELD_TEST_POSTGRES="Host=127.0.0.1;Database=devshield_test;Username=devshield_test;Password=$pw"
+          npm --prefix tools/typescript-analyzer ci --ignore-scripts --omit=dev
+          dotnet build backend/DevShield.sln -c Release
+          dotnet test backend/DevShield.sln -c Release --no-build
+      - name: Verify the React application
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Package only the published runtime and public assets
+        run: |
+          set -euo pipefail
+          dotnet publish backend/DevShield.API -c Release -r linux-x64 --self-contained false \
+            -p:UseAppHost=false -p:DebugType=None -o "$RUNNER_TEMP/bundle/api"
+          cd "$RUNNER_TEMP/bundle"
+          rm -f api/appsettings.Development.json
+          cp -R "$GITHUB_WORKSPACE/frontend/dist" site
+          mkdir -p analyzer/node_modules
+          cp "$GITHUB_WORKSPACE/tools/typescript-analyzer/index.mjs" analyzer/
+          cp -R "$GITHUB_WORKSPACE/tools/typescript-analyzer/node_modules/typescript" analyzer/node_modules/
+          printf '%s\n' "$GITHUB_SHA" > site/release.txt
+          git -C "$GITHUB_WORKSPACE" rev-parse HEAD:backend/DevShield.Infrastructure/Persistence/Migrations > schema.txt
+          python3 -IB "$GITHUB_WORKSPACE/deployment/release/receiver.py" --validate-bundle "$GITHUB_SHA"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: upload
+        with:
+          name: devshield-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Ektha2003/DevShield'
+    needs: [build, smoke]
+    environment: production
+    concurrency:
+      group: devshield-production
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # No source checkout or artifact execution in the privileged job.
+      - name: Download this run's immutable archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT" =~ ^[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/bundle.zip"
+      - name: Deliver to the restricted receiver and verify HTTPS
+        env:
+          KEY: ${{ secrets.VPS_RELEASE_KEY }}
+          HOST_KEY: ${{ vars.VPS_HOST_KEY }}
+          HOST: ${{ vars.VPS_HOST }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/known_hosts"' EXIT
+          printf '%s\n' "$KEY" > "$dir/key"
+          unset KEY
+          printf '%s %s\n' "$HOST" "$HOST_KEY" > "$dir/known_hosts"
+          { printf '%s %s %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$ARTIFACT"; cat "$RUNNER_TEMP/bundle.zip"; } |
+            ssh -T -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=15 -o ServerAliveInterval=15 "devshield-release@$HOST"
+          test "$(curl -fsS --max-time 15 "https://$HOST/release.txt")" = "$GITHUB_SHA"
+          test "$(curl -fsS --max-time 15 "https://$HOST/health")" = Healthy
