@@ -35,6 +35,27 @@ The operator approved a single demo connection. No branch protection, source, PR
 | `gh pr view`, `gh api` for runs, jobs, artifacts and commit checks, `gh run view`, `git ls-remote` | Compared revision, job and report identity independently of the SPA. No cookies or secrets recorded. |
 | [Session fix branch build](https://github.com/Ektha2003/DevShield/actions/runs/50277983437) and [production release](https://github.com/Ektha2003/DevShield/actions/runs/50278201017) | Branch deployment skipped. Main passed 7 release, 60 unit, 51 integration, 45 Vitest and 27 Playwright tests, Compose smoke and verified deployment. A probe during rollout still saw the prior revision. After deployment the public marker, client bundle, health and protected routes matched the new release. The signed-in report reloaded with its trusted test totals after the API restart. |
 
-## Operator handoff
+## Scoped publication and live retry
 
-The deployment identity cannot change root-owned Compose settings. The scoped helper for `4dae980` was staged using SCP and checked using `bash -n`, `Get-FileHash` and `sha256sum`. It verifies the running image and exact demo revisions, backs up the API override and checks service health. The first script was bound to the previous release. Use only the current revision. A root confirmation and a fresh retry with the GitHub details URL matching the new report remain necessary for live automatic publication evidence.
+> Done, I ran the updated command in aaPanel. Please check now and continue testing the live GitHub Check Run publishing for demo PR #1.
+
+The first helper was bound to the previous release and stopped during preflight. The replacement for `4dae980` was staged using SCP and checked using `bash -n`, `Get-FileHash` and `sha256sum`. The operator confirmed the backup, API restart, private database access, migration history, health and demo-only restriction with the global default off. The limited SSH account did not read root-owned settings.
+
+1. Verified public health, release and open demo PR base and head. Used Retry on the approved version 2 report. The production App updated the existing GitHub details link and summary for the correct head. The completed summary agreed with DevShield's neutral verdict.
+2. During analysis, the GitHub API showed the new running summary alongside the **previous** completed status, neutral conclusion and timestamp. DevShield displayed InProgress. This could give a misleading result during a retry.
+3. [Fix 74d607f](https://github.com/Ektha2003/DevShield/commit/74d607f) changed the pipeline contract, publisher, GitHub gateway, integration tests and pipeline guide. A fresh analysis after completion uses a new external ID. Network retries reconcile the same ID. A waiting check can follow a successor on the same head. The publisher validates the returned status, conclusion and link. No schema change was needed.
+4. Repeated `dotnet build backend/DevShield.sln -c Release --no-restore` and `dotnet test backend/DevShield.sln -c Release --no-build --logger 'console;verbosity=minimal'` on isolated local PostgreSQL. Build had zero errors and warnings. All 60 unit tests and 55 integration tests passed. The database instance was stopped.
+5. [Main deployment](https://github.com/Ektha2003/DevShield/actions/runs/50280878476) passed 7 release, 60 unit, 55 integration, 45 Vitest and 27 Playwright tests plus the Compose smoke test. The receiver verified the backup, API, HTTPS, SPA, assets and access controls. Public probes confirmed release `74d607f`, successful health and SPA responses, 401 for anonymous identity and hub negotiation, and a GitHub authorization redirect with a Secure HttpOnly cookie.
+6. Used Retry on the demo report after deployment. Read GitHub's commit checks with `filter=all` and matched the production App, report link, external ID and head. A single new [production check](https://github.com/Ektha2003/DevShield-Checkout-Demo/runs/155088517787) showed `in_progress` with no conclusion or completion timestamp, then `completed` with `neutral`. GitHub recorded 11:01:03 to 11:01:28 UTC on December 18. The same ID and report link appeared in both states. The open PR revisions were unchanged.
+7. The browser report and GitHub summary agreed. IntentLock and required verification passed with four tests passed and none failed or skipped. CodeRipple reported two potential impacts and two unresolved C# invocation gaps, one per revision. Overall risk was medium and coverage partial. No confirmed violations were reported.
+
+Read-only verification commands for the approved demo
+
+```powershell
+gh pr view 1 -R Ektha2003/DevShield-Checkout-Demo --json state,isDraft,baseRefOid,headRefOid,url
+gh pr view 1 -R Ektha2003/DevShield-Checkout-Demo --json statusCheckRollup --jq '[.statusCheckRollup[]|select(.name=="DevShield")|{name,status,conclusion}]'
+gh api 'repos/Ektha2003/DevShield-Checkout-Demo/commits/ac685ddbfd653af4d2944663b0f75ebb64722d06/check-runs?filter=latest&check_name=DevShield' --jq '[.check_runs[]|{id,app:.app.slug,conclusion,status,completed_at,html_url,summary:.output.summary}]'
+gh run view 50280878476 --json status,conclusion,jobs
+```
+
+The PR also displays a separate failed development App check from December 14. It was left untouched. This test verified automatic publishing after a manual analysis retry. It did not send a new webhook, alter the demo source, change required checks or test merge enforcement.

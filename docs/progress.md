@@ -32,7 +32,7 @@
 | Public homepage | Wider layout, larger type, responsive example report and visible mobile navigation. [Test evidence](../codex-evidence/04-test/homepage.md). |
 | Repository details | Grouped Scan and Disconnect and added native progress bars. [Verified on localhost and in Playwright](../codex-evidence/04-test/repository-details.md). Production assets verified. |
 | Automatic VPS releases | [Main-only GitHub Actions deployment](../codex-evidence/08-automate/production-releases.md) passed with PostgreSQL backup and HTTPS probes. Recovery tested in isolation. Off-host backup and a complete database restore drill remain open. |
-| Live demo journey | [GitHub sign-in, connection refresh, scan reuse, v2 activation, automatic PR analysis and trusted evidence](../codex-evidence/04-test/production-journey.md) verified. First v2 report had publishing disabled. Scoped Check Run verification requires the root-owned API override. |
+| Live demo journey | [Demo-only publishing verified](../codex-evidence/04-test/production-journey.md#scoped-publication-and-live-retry) after fixing stale GitHub conclusions on retry. Production check progressed to neutral with four trusted tests passed and two C# coverage gaps. Global publishing remains off. No new PR webhook was generated. |
 | Review and submission | Pending |
 | Manual VPS deployment | [Production migration, owner rotation, public HTTPS, private App activation, demo analysis and single Check Run verified](../codex-evidence/07-ship/manual-vps.md). Four trusted tests passed. Two CodeRipple gaps yielded a neutral check. Instance-wide publishing stays off. Certificate renewal verification pending. |
 
