@@ -120,3 +120,18 @@ After the operator retried the callback, the corrected workstation helper exited
 External HTTPS probes with Python `http.client` returned 200 for health and SPA routes, 302 for GitHub login with S256 and the expected callback, 400 for an empty callback, 401 for anonymous identity, 403 for missing CSRF protection and 401 for a same-origin refresh without a session. Anonymous hub negotiation returned 401 on the public origin and 403 on a foreign origin. This did not establish an authenticated WebSocket.
 
 The owner approved sign-in and demo-only installation. Browser sign-in reached the owner workspace. The installation picker showed one selected demo. On returning to production the authorized demo was available, and connecting it succeeded. A scan was requested. Manual synchronization reported success for the open demo PR and its head matched GitHub. No shared App configuration was changed.
+
+### Demo verification and publication boundary
+
+The operator approved “Approve the demo intent and Check Run publication” and later asked “CONTINUE”. Codex (GPT-6, precise variant and reasoning effort require manual confirmation) used the production UI, GitHub CLI, PowerShell, SSH and the operator's sanitized aaPanel output. The production scan reached Partial. The approved PR-linked intent was saved and activated with the reviewed workflow, job and artifact prefix. Analysis queued automatically. The UI showed four trusted tests passed, zero confirmed violations, two potential impacts and two incomplete results. Base and head both reported `csharp-unresolved-invocations`. Overall risk was Medium, assessment Partial and publication Disabled.
+
+The first operator preflight refused to enable publishing. The diagnostic returned two repository records and two installation records, with exactly one authorized demo match and the expected open PR. Neither attempt changed the service. The workspace list alone cannot establish instance-wide isolation. The additional records were left untouched. The production App had no check on the reviewed head when queried with `gh api` before publication.
+
+The operator command in `backend/DevShield.API/Program.cs` and `backend/DevShield.Infrastructure/Pipeline/PipelineCheckPublisher.cs` uses a single report, no web listener and no job worker. It shares the current PR validation and normal GitHub publisher. [Manual procedure](../../deployment/manual/README.md). No database migration. Tests in `tests/IntegrationTests/UnifiedPipelineTests.cs` exercised approval, repository and PR isolation, stale revisions, disabled publication and repeated attempts.
+
+| Command | Result |
+| --- | --- |
+| `dotnet build backend/DevShield.sln -c Release --no-restore -v:q` | Zero warnings or errors |
+| `dotnet test backend/DevShield.sln -c Release --no-build --logger 'console;verbosity=minimal'` | Final run passed 60 unit and 49 integration tests, none skipped. The disposable loopback PostgreSQL 18 cluster was stopped. |
+| `dotnet publish backend/DevShield.API -c Release -r linux-x64 --self-contained false -p:UseAppHost=false -p:DebugType=None -o <temporary-output> -v:q` | Linux target verified. Calling the published DLL with missing arguments and disabled checks on the workstation returned 2 and 1 respectively. |
+| `scp`, `sha256sum`, `bash -n` | Two temporary assemblies and a single-report wrapper matched their staging hashes. Shell syntax passed. No site release or global configuration change. |

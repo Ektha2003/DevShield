@@ -94,3 +94,19 @@ dc stop api
 For later releases, restore the prior verified static files and image only if schema-compatible. For incompatible schema, pause writes, preserve another dump, restore the reviewed backup to a separate isolated database and verify before an approved cutover. Never run `down -v`, drop the live database, or use a destructive restore on this volume.
 
 See [owner rotation and HTTPS cutover](security.md) and [deployment evidence](../../codex-evidence/07-ship/manual-vps.md). After HTTPS cutover the temporary vhost is disabled. Use `bash verify.sh api` for private probes, then check the public HTTPS URLs. The full HTTP test requires the temporary listener.
+
+### Publish one reviewed report while automatic checks are disabled
+
+The running API's `Checks__Enabled` setting applies to every connected repository. Keep it false when approval covers only a single result. Verify the report ID, numeric GitHub repository ID, PR number and full base and head revisions against the authorized PR. With explicit approval and a verified release that includes the command, run a disposable API container using the same HTTPS Compose files, restricted database role and private App settings. Use no additional ports.
+
+```sh
+env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin docker compose \
+  --env-file /opt/devshield/.env --env-file /opt/devshield/secrets/runtime.env \
+  --env-file /opt/devshield/secrets/github.env -f compose.yaml -f https.yaml \
+  run --rm -T --no-deps --pull never -e Hangfire__Enabled=false -e Checks__Enabled=true api \
+  publish-check "$analysis_id" "$github_repo_id" "$pr_number" "$base_sha" "$head_sha"
+```
+
+Never run that command with an older API image that does not recognize `publish-check`. The command starts no server or job worker. It locks the repository, validates the active approved intent, open PR and live GitHub revisions, then uses the regular publisher and stores the check identity. It only accepts a current completed or partial report with publication disabled and no pending workflow. Repeating a successful publication is refused.
+
+Check GitHub for the production App identity, report link and conclusion before considering a retry. A network failure after GitHub accepted the request can leave an external check even if the database transaction rolled back. Publishing is externally visible. Removing the temporary container does not remove the check. Verify the live API still has publishing disabled.

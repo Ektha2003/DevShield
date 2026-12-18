@@ -1,11 +1,13 @@
 using DevShield.Api;
 using DevShield.Infrastructure;
+using DevShield.Infrastructure.Pipeline;
 using Hangfire;
 using Hangfire.PostgreSql;
 using Microsoft.EntityFrameworkCore;
 
-var command = args is ["migrate"] or ["seed"] ? args[0] : null;
+var command = args is ["migrate"] or ["seed"] or ["publish-check", ..] ? args[0] : null;
 var builder = WebApplication.CreateBuilder(command is null ? args : []);
+if (command == "publish-check") builder.Logging.ClearProviders();
 var connectionString = builder.Configuration.GetConnectionString("DevShield");
 builder.Services.AddDevShieldPersistence(connectionString);
 builder.Services.AddDevShieldApi(builder.Configuration);
@@ -49,7 +51,33 @@ if (command is not null)
     await using var scope = app.Services.CreateAsyncScope();
     var database = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-    if (command == "migrate")
+    if (command == "publish-check")
+    {
+        if (args.Length != 6 || !Guid.TryParseExact(args[1], "D", out var analysisId) ||
+            !long.TryParse(args[2], out var repository) || !int.TryParse(args[3], out var pull))
+        {
+            Console.Error.WriteLine("Expected publish-check ANALYSIS_ID GITHUB_REPO_ID PR_NUMBER BASE_SHA HEAD_SHA");
+            Environment.ExitCode = 2;
+            return;
+        }
+        cancellation.CancelAfter(TimeSpan.FromSeconds(45));
+        try
+        {
+            var publisher = scope.ServiceProvider.GetRequiredService<PipelineCheckPublisher>();
+            if (await publisher.PublishOnceAsync(analysisId, repository, pull, args[4], args[5], cancellation.Token))
+            {
+                Console.WriteLine("Published the selected analysis.");
+                return;
+            }
+            Console.Error.WriteLine("Check refused. Verify scope, current revisions, approval and publication state.");
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Publication could not be confirmed ({error.GetType().Name}). Inspect GitHub before retrying.");
+        }
+        Environment.ExitCode = 1;
+    }
+    else if (command == "migrate")
     {
         await database.Database.MigrateAsync(cancellation.Token);
         if (app.Configuration.GetValue<bool>("Hangfire:Enabled"))

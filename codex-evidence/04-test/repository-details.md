@@ -15,3 +15,5 @@ From `frontend`, `npm run test:e2e -- --grep 'repository actions|scan history'` 
 | `gh workflow list --all` | One active Compose smoke test. No release workflow. |
 
 The actual localhost repository page showed an 8 px action gap, aligned buttons, no horizontal overflow and two full progress indicators with Partial outcomes. The live repository was neither scanned nor disconnected during this UI check. The local Vite changes require a separate manual release for production.
+
+[UI commit aa14345](https://github.com/Ektha2003/DevShield/commit/aa1434571778b98489eb958f37f19db378300eb3) passed [Isolated Compose smoke test](https://github.com/Ektha2003/DevShield/actions/runs/49988124398). Verified with `gh run list --commit aa1434571778b98489eb958f37f19db378300eb3 --json databaseId,status,conclusion,headSha,workflowName`. This job uses disposable credentials and does not publish the site.

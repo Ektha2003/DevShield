@@ -244,6 +244,45 @@ public sealed class UnifiedPipelineTests
         Assert.Empty(fixture.Remote.Checks);
     }
 
+    [PostgreSqlFact]
+    public async Task OneTimePublicationRejectsReportsWithoutApprovedIntent()
+    {
+        await using var fixture = await Fixture.CreateAsync(seedIntent: false);
+        await using var worker = fixture.CreateScope(checks: false);
+        var id = (await Request(fixture, worker))!.Id;
+        await worker.Processor.ProcessAsync(id, default);
+        Assert.Equal("Disabled", (await Result(worker, fixture, id))!.CheckState);
+        await using var command = fixture.CreateScope(checks: true);
+        Assert.False(await command.Publisher.PublishOnceAsync(id, 501, 1, Base, Head, default));
+        Assert.Empty(fixture.Remote.Checks);
+    }
+
+    [PostgreSqlFact]
+    public async Task OneTimePublicationRequiresExactCurrentApprovedReportAndDoesNotEnableOtherChecks()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var worker = fixture.CreateScope(checks: false);
+        var id = (await Request(fixture, worker))!.Id;
+        await worker.Processor.ProcessAsync(id, default);
+        Assert.Equal("Disabled", (await Result(worker, fixture, id))!.CheckState);
+        Assert.False(await worker.Publisher.PublishOnceAsync(id, 501, 1, Base, Head, default));
+        await using var command = fixture.CreateScope(checks: true);
+        var publisher = command.Publisher;
+        Assert.False(await publisher.PublishOnceAsync(Guid.NewGuid(), 501, 1, Base, Head, default));
+        Assert.False(await publisher.PublishOnceAsync(id, 502, 1, Base, Head, default));
+        Assert.False(await publisher.PublishOnceAsync(id, 501, 2, Base, Head, default));
+        Assert.False(await publisher.PublishOnceAsync(id, 501, 1, Next, Head, default));
+        Assert.False(await publisher.PublishOnceAsync(id, 501, 1, Base, Next, default));
+        fixture.Remote.CurrentHead = Next;
+        Assert.False(await publisher.PublishOnceAsync(id, 501, 1, Base, Head, default));
+        Assert.Empty(fixture.Remote.Checks);
+        fixture.Remote.CurrentHead = Head;
+        Assert.True(await publisher.PublishOnceAsync(id, 501, 1, Base, Head, default));
+        Assert.False(await publisher.PublishOnceAsync(id, 501, 1, Base, Head, default));
+        Assert.Equal("completed", Assert.Single(fixture.Remote.Checks).Status);
+        Assert.Equal("Published", (await Result(worker, fixture, id))!.CheckState);
+    }
+
     private static Task<PipelineReport?> Request(Fixture fixture, Services scope) =>
         scope.Queue.RequestAsync(fixture.Owner, fixture.Workspace, fixture.Pull, default);
 
@@ -317,7 +356,7 @@ public sealed class UnifiedPipelineTests
                 workspace.Id, user.Id, pull.Id);
         }
 
-        public Services CreateScope()
+        public Services CreateScope(bool checks = true)
         {
             var scope = container.CreateAsyncScope();
             var database = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -327,7 +366,7 @@ public sealed class UnifiedPipelineTests
             var ripple = new RippleEngine(new RippleSnapshotReader(database, Remote, Remote, new ScanLimits(),
                 new TypeScriptIndexer(null)), Remote);
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-                { ["GitHub:PublicOrigin"] = "https://devshield.example.com" }).Build();
+                { ["GitHub:PublicOrigin"] = "https://devshield.example.com", ["Checks:Enabled"] = checks.ToString() }).Build();
             var publisher = new PipelineCheckPublisher(database, Remote, Remote, configuration, Clock,
                 NullLogger<PipelineCheckPublisher>.Instance);
             var processor = new PipelineProcessor(database, Remote, new IntentEvaluator(), ripple, queue, publisher,

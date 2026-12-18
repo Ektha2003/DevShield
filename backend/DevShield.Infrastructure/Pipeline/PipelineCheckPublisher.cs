@@ -22,6 +22,50 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
     public Task<List<Guid>> DueAsync(CancellationToken token) => Pending(time.GetUtcNow()).AsNoTracking()
         .OrderBy(run => run.UpdatedAtUtc).ThenBy(run => run.Id).Select(run => run.Id).Take(12).ToListAsync(token);
 
+    // Operator-only command. Never enqueue a general retry or start the background workers.
+    public async Task<bool> PublishOnceAsync(Guid id, long githubRepositoryId, int number, string baseSha,
+        string headSha, CancellationToken token)
+    {
+        if (!configuration.GetValue<bool>("Checks:Enabled") || ReportOrigin() is not { } origin ||
+            githubRepositoryId <= 0 || number <= 0 || baseSha.Length != 40 || headSha.Length != 40)
+            return false;
+
+        var candidate = database.AnalysisRuns.Where(r => r.Id == id && r.AnalyzerVersion == PipelineQueue.Version &&
+            r.SupersededAtUtc == null && r.CheckState == "Disabled" && r.HeadSha == headSha && r.BaseSha == baseSha &&
+            (r.Status == AnalysisStatus.Completed || r.Status == AnalysisStatus.Partial) &&
+            r.FinishedAtUtc != null && r.PipelineSummaryJson != null && r.PipelineInputsJson != null &&
+            database.DevelopmentIntents.Any(i => i.Id == r.DevelopmentIntentId && i.WorkspaceId == r.WorkspaceId &&
+                i.RepositoryId == r.RepositoryId && i.PullRequestId == r.PullRequestId &&
+                i.Status == IntentStatus.Active && i.ApprovedByUserId != null && i.ApprovedAtUtc != null));
+        var repository = await candidate.Select(r => (Guid?)r.RepositoryId).SingleOrDefaultAsync(token);
+        if (repository is null) return false;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(token);
+        await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repository.Value), token);
+        var run = await candidate.SingleOrDefaultAsync(r => r.RepositoryId == repository.Value, token);
+        if (run is null) return false;
+        var inputs = JsonSerializer.Deserialize<PipelineInputs>(run.PipelineInputsJson!, PipelineQueue.Json)!;
+        var provider = await PipelineRepository.AccessAsync(database, run, inputs.TargetBranch, token);
+        if (provider is null || provider.Repository != githubRepositoryId || provider.PullNumber != number ||
+            PipelineQueue.View(run).Summary is not { Risk: not null, RegressionStatus: not "Pending" } ||
+            await database.PullRequests.AnyAsync(p => p.WorkspaceId == run.WorkspaceId && p.RepositoryId == run.RepositoryId &&
+                p.ClosedAtUtc == null && p.HeadSha == headSha && p.Id != run.PullRequestId, token) ||
+            !await IsCurrentAsync(provider, run, inputs, token)) return false;
+
+        await SendAsync(run, provider, origin, token);
+        await database.SaveChangesAsync(token);
+        await transaction.CommitAsync(token);
+        return run.CheckState == "Published";
+    }
+
+    private async Task<bool> IsCurrentAsync(PipelineRepository.Provider provider, AnalysisRun run, PipelineInputs inputs,
+        CancellationToken token)
+    {
+        var remote = await github.PullAsync(provider.Installation, provider.FullName, provider.PullNumber, token);
+        return remote.HeadRepositoryId == provider.Repository && remote.State == "open" && !remote.Draft &&
+            remote.HeadSha == run.HeadSha && remote.BaseSha == run.BaseSha && remote.BaseBranch == inputs.TargetBranch;
+    }
+
     public async Task PublishAsync(Guid id, CancellationToken token)
     {
         var repositoryId = await Pending(time.GetUtcNow()).AsNoTracking().Where(item => item.Id == id)
@@ -56,9 +100,7 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
             deadline.CancelAfter(TimeSpan.FromSeconds(25));
             try
             {
-                var remote = await github.PullAsync(provider.Installation, provider.FullName, provider.PullNumber, deadline.Token);
-                if (remote.HeadRepositoryId != provider.Repository || remote.State != "open" || remote.Draft ||
-                    remote.HeadSha != run.HeadSha || remote.BaseSha != run.BaseSha || remote.BaseBranch != inputs.TargetBranch)
+                if (!await IsCurrentAsync(provider, run, inputs, deadline.Token))
                 {
                     run.CheckState = "Superseded";
                 }
