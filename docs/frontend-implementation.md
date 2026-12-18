@@ -6,9 +6,13 @@ The client is a same-origin React + TypeScript SPA built with Vite and Tailwind.
 
 ### Repository details
 
+Owners can use **Refresh connection** in the authorized repository picker. It repeats the idempotent connection request for that installation and repository, verifies GitHub access and updates the default branch without disconnecting. The scan action checks the live branch head. A completed or partial response means DevShield reused an existing snapshot for that revision and analyzer configuration.
+
 Scan and the owner-only Disconnect control share an action group with an 8 px gap. Both controls pause while either request is pending. Each recent scan shows its commit, timestamp and a native progress bar. Hover for the exact percentage or use a screen reader for the value. The badge records the outcome separately. A partial scan may reach 100% with coverage gaps. Narrow panels stack progress and the timestamp beneath the status and commit.
 
 ## API integration
+
+In browsers with Web Locks, tabs serialize refresh requests under the same origin. After acquiring the lock, each tab rechecks the session before rotating the HttpOnly cookie. This avoids replaying a token another tab just consumed. Other browsers retain per-tab deduplication. The server continues to revoke a session family on token reuse.
 
 The integration was checked against a running local backend's `/openapi/v1.json` document (OpenAPI 3.1.1, 52 paths at the time of inspection) and backend DTO source where response details were needed. Calls remain relative (`/api/v1`, `/hubs/analysis`) for production reverse proxying. The client always includes same-origin cookies, retries one unauthorized request after refresh, attaches the CSRF marker to writes and reports ProblemDetails without surfacing raw response internals. GitHub access and installation tokens are never returned to the browser.
 

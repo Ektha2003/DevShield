@@ -52,8 +52,23 @@ export class ApiError extends Error { status: number; constructor(status: number
 // including when an older request's 401 arrives after rotation has completed.
 let sessionVersion = 0
 let refreshing: Promise<void> | undefined
+async function rotateIfExpired() {
+  const rotate = () => raw<void>('/api/v1/auth/refresh', { method: 'POST' }, false)
+  if (!navigator.locks) return rotate()
+  // Tabs share HttpOnly cookies but not the in-memory promise. A second use
+  // of the same refresh cookie revokes the entire session on the server.
+  return navigator.locks.request('devshield-session-refresh', async () => {
+    try {
+      await raw<User>('/api/v1/auth/me', {}, false)
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) throw error
+      await rotate()
+    }
+  })
+}
+
 function refreshSession() {
-  refreshing ??= raw<void>('/api/v1/auth/refresh', { method: 'POST' }, false)
+  refreshing ??= rotateIfExpired()
     .then(() => { sessionVersion++ })
     .finally(() => { refreshing = undefined })
   return refreshing

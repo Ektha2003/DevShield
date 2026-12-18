@@ -50,6 +50,39 @@ test('Install GitHub App starts a protected challenge and follows the returned U
   await expect(page).toHaveURL(destination)
 })
 
+test('two tabs with expired access share a refresh instead of replaying the same cookie', async ({page,context})=>{
+  const other = await context.newPage()
+  const expired = new Set()
+  let release!: () => void
+  const bothExpired = new Promise<void>(resolve=>{release=resolve})
+  let refreshed = false
+  let attempts = 0
+  await context.route('**/hubs/**', route=>route.abort())
+  await context.route('**/api/v1/**',async route=>{
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) {
+      if (refreshed) return route.fulfill({json:{id:'u',login:'dev',workspaces:[{id:'w',name:'Personal',role:'Owner'}]}})
+      expired.add(route.request().frame().page())
+      if (expired.size===2) release()
+      await bothExpired
+      return route.fulfill({status:401})
+    }
+    if (path.endsWith('/auth/refresh')) {
+      if (++attempts>1) return route.fulfill({status:401})
+      // Simulate the time between consuming a refresh token and receiving new cookies.
+      await new Promise(resolve=>setTimeout(resolve,250))
+      refreshed=true
+      return route.fulfill({status:204})
+    }
+    return route.fulfill({json:path.endsWith('/installations') ? [] : {items:[],nextCursor:null}})
+  })
+  const tabs=[page,other]
+  await Promise.all(tabs.map(tab=>tab.goto('/app/repositories')))
+  await Promise.all(tabs.map(tab=>expect(tab.getByRole('heading',{name:/Connected repositories|Workspace session unavailable/})).toBeVisible()))
+  expect(attempts).toBe(1)
+  for(const tab of tabs) await expect(tab.getByRole('heading',{name:'Connected repositories'})).toBeVisible()
+})
+
 test('public landing exposes product and sign-in entry', async ({ page }) => {
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"title":"Unauthorized"}' }))
   await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"title":"Unauthorized"}' }))
