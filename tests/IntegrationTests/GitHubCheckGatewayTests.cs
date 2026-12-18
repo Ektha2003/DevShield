@@ -16,18 +16,52 @@ public sealed class GitHubCheckGatewayTests
     private const string ExternalId = "devshield:501:fixture";
     private const string Report = "https://devshield.example.com/api/v1/analyses/report";
 
-    [Fact]
-    public async Task ReconcilesAnAmbiguousCreateBeforeUpdatingAndDoesNotDuplicateAnnotations()
+    private static GitHubGateway CreateGateway(CheckApi http, MemoryCache cache)
     {
         using var rsa = RSA.Create(2048);
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        using var http = new CheckApi();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["GitHub:AppId"] = "5", ["GitHub:ClientId"] = "fixture-client",
             ["GitHub:PrivateKey"] = rsa.ExportPkcs8PrivateKeyPem()
         }).Build();
-        var gateway = new GitHubGateway(new Factory(http), configuration, cache, TimeProvider.System);
+        return new GitHubGateway(new Factory(http), configuration, cache, TimeProvider.System);
+    }
+
+    [Fact]
+    public async Task DoesNotReportInProgressWhenGitHubRetainsAnOldConclusion()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var http = new CheckApi { RetainConclusion = true };
+        var gateway = CreateGateway(http, cache);
+        var request = new PipelineCheck(101, 501, "fixture/shop", Head, ExternalId, Report, "in_progress",
+            null, "Evaluating", [], 901);
+        await Assert.ThrowsAsync<GitHubUnavailableException>(() => gateway.PublishAsync(request, default));
+        Assert.Equal(1, http.Updates);
+    }
+
+    [Theory]
+    [InlineData("devshield:501:fixture")]
+    [InlineData("legacy")]
+    public async Task AnUnfinishedCheckCanFollowItsSuccessorOnTheSameHead(string prior)
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var http = new CheckApi { Identity = prior == "legacy" ? $"devshield:501:{Head}" : prior };
+        var gateway = CreateGateway(http, cache);
+        var request = new PipelineCheck(101, 501, "fixture/shop", Head, ExternalId + ":next", Report, "in_progress",
+            null, "Running", [], 901, ExternalId);
+        Assert.Equal(901, await gateway.PublishAsync(request, default));
+        Assert.Equal(901, await gateway.PublishAsync(request, default));
+        Assert.Equal(request.ExternalId, http.Identity);
+        Assert.Equal(0, http.Creates);
+        Assert.Equal(1, http.Updates);
+    }
+
+    [Fact]
+    public async Task ReconcilesAnAmbiguousCreateBeforeUpdatingAndDoesNotDuplicateAnnotations()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var http = new CheckApi();
+        var gateway = CreateGateway(http, cache);
         var initial = new PipelineCheck(101, 501, "fixture/shop", Head, ExternalId, Report, "in_progress", null, "Running", [], null);
         await Assert.ThrowsAsync<GitHubUnavailableException>(() => gateway.PublishAsync(initial, default));
         Assert.Equal(901, await gateway.PublishAsync(initial, default));
@@ -55,6 +89,8 @@ public sealed class GitHubCheckGatewayTests
         private string status = "in_progress";
         private string? conclusion;
         private string summary = "Running";
+        public string Identity { get; set; } = ExternalId;
+        public bool RetainConclusion { get; init; }
         public int Creates { get; private set; }
         public int Updates { get; private set; }
         public int TokenRequests { get; private set; }
@@ -99,7 +135,15 @@ public sealed class GitHubCheckGatewayTests
             Assert.Equal(HttpMethod.Patch, request.Method);
             Assert.Equal("/repos/fixture/shop/check-runs/901", path);
             Updates++;
+            Identity = root.GetProperty("external_id").GetString()!;
+            if (RetainConclusion)
+            {
+                status = "completed";
+                conclusion = "neutral";
+                return Response(Remote());
+            }
             status = root.GetProperty("status").GetString()!;
+            if (status == "in_progress") return Response(Remote());
             conclusion = root.GetProperty("conclusion").GetString();
             var output = root.GetProperty("output");
             summary = output.GetProperty("summary").GetString()!;
@@ -111,7 +155,7 @@ public sealed class GitHubCheckGatewayTests
 
         private object Remote() => new
         {
-            id = 901, name = "DevShield", status, conclusion, head_sha = Head, external_id = ExternalId, details_url = Report,
+            id = 901, name = "DevShield", status, conclusion, head_sha = Head, external_id = Identity, details_url = Report,
             app = new { id = 5, login = "devshield", type = "App" }, output = new { summary }
         };
 

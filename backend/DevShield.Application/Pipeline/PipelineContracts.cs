@@ -41,7 +41,7 @@ public interface IPipelineProgress
 public sealed record CheckAnnotation(string Path, int Line, string Level, string Message);
 public sealed record PipelineCheck(long InstallationId, long RepositoryId, string FullName, string HeadSha,
     string ExternalId, string ReportUrl, string Status, string? Conclusion, string Summary, CheckAnnotation[] Annotations,
-    long? KnownId);
+    long? KnownId, string? PreviousExternalId = null);
 
 public interface IPipelineCheckGateway
 {

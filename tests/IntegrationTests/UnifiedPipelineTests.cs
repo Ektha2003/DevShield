@@ -231,6 +231,28 @@ public sealed class UnifiedPipelineTests
     }
 
     [PostgreSqlFact]
+    public async Task RetryingACompletedAnalysisOnTheSameHeadStartsAFreshCheck()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var scope = fixture.CreateScope();
+        var first = (await Request(fixture, scope))!;
+        await scope.Processor.ProcessAsync(first.Id, default);
+        var retry = (await scope.Queue.RequestAsync(fixture.Owner, fixture.Workspace, fixture.Pull, default, first.Id))!;
+        await scope.Processor.ProcessAsync(retry.Id, default);
+        var checks = fixture.Remote.Checks.ToArray();
+        Assert.Equal(4, checks.Length);
+        Assert.Equal(checks[1].HeadSha, checks[2].HeadSha);
+        Assert.NotEqual(checks[1].ExternalId, checks[2].ExternalId);
+        Assert.Null(checks[2].KnownId);
+        Assert.Null(checks[2].Conclusion);
+        Assert.Equal("in_progress", checks[2].Status);
+        Assert.Equal(checks[2].ExternalId, checks[3].ExternalId);
+        Assert.Equal("completed", checks[3].Status);
+        Assert.Equal(911, checks[3].KnownId);
+        Assert.Contains(retry.Id.ToString(), checks[3].ReportUrl);
+    }
+
+    [PostgreSqlFact]
     public async Task RemoteHeadChangePreventsPublicationBeforeWebhookProjection()
     {
         await using var fixture = await Fixture.CreateAsync();

@@ -33,9 +33,25 @@ public sealed partial class GitHubGateway : IPipelineCheckGateway
             if (lookup.StatusCode != HttpStatusCode.NotFound)
             {
                 current = await ReadAsync<RemoteCheck>(lookup, token);
+                if (current.Id != id)
+                {
+                    throw new GitHubUnavailableException("GitHub returned an unexpected Check Run ID.");
+                }
                 if (!OwnsCheck(current, check))
                 {
-                    throw new GitHubUnavailableException("Stored Check Run identity does not match this head.");
+                    // Only a persisted ID may carry a pending check forward. Older
+                    // releases used the head alone as the external ID.
+                    var legacy = $"devshield:{check.RepositoryId}:{check.HeadSha}";
+                    if (check.PreviousExternalId is null ||
+                        !(OwnsCheck(current, check with { ExternalId = check.PreviousExternalId }) ||
+                          OwnsCheck(current, check with { ExternalId = legacy })))
+                    {
+                        throw new GitHubUnavailableException("Stored Check Run identity does not match this head.");
+                    }
+                    if (current.Status == "completed" || current.Conclusion is not null)
+                    {
+                        current = null;
+                    }
                 }
             }
         }
@@ -71,7 +87,7 @@ public sealed partial class GitHubGateway : IPipelineCheckGateway
         }
 
         // A successful probe after an ambiguous write keeps retries from duplicating annotations.
-        if (current is not null && current.Status == check.Status && current.Conclusion == check.Conclusion &&
+        if (current is not null && OwnsCheck(current, check) && current.Status == check.Status && current.Conclusion == check.Conclusion &&
             current.DetailsUrl == check.ReportUrl && current.Output?.Summary == check.Summary)
         {
             return current.Id;
@@ -107,7 +123,9 @@ public sealed partial class GitHubGateway : IPipelineCheckGateway
             ApiUrl(current is null ? $"{prefix}/check-runs" : $"{prefix}/check-runs/{current.Id}"),
             credential.Token, JsonContent.Create(body), token);
         var resultCheck = await ReadAsync<RemoteCheck>(resultResponse, token);
-        if (!OwnsCheck(resultCheck, check) || resultCheck.Id <= 0)
+        if (!OwnsCheck(resultCheck, check) || resultCheck.Id <= 0 ||
+            (current is not null && current.Id != resultCheck.Id) || resultCheck.Status != check.Status ||
+            resultCheck.Conclusion != check.Conclusion || resultCheck.DetailsUrl != check.ReportUrl)
         {
             throw new GitHubUnavailableException("GitHub returned an invalid DevShield Check Run.");
         }

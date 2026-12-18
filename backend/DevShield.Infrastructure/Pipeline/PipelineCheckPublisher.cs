@@ -162,9 +162,15 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
             summary += await FindingBreakdownAsync(run, token);
         }
 
+        // GitHub can retain a completed check's conclusion when asked to reopen it.
+        // Give each evaluation its own retry key. Keep an unfinished check when a
+        // workflow observation supersedes the waiting analysis on the same head.
+        var prefix = $"devshield:{provider.Repository}:{run.HeadSha}";
+        var reuse = row is not null && (row.AnalysisRunId == run.Id || row.Conclusion is null);
         var checkId = await gateway.PublishAsync(new PipelineCheck(provider.Installation, provider.Repository, provider.FullName,
-            run.HeadSha, $"devshield:{provider.Repository}:{run.HeadSha}", reportUrl,
-            running ? "in_progress" : "completed", conclusion, summary, annotations, row?.GitHubCheckRunId), token);
+            run.HeadSha, $"{prefix}:{run.Id:N}", reportUrl,
+            running ? "in_progress" : "completed", conclusion, summary, annotations, reuse ? row!.GitHubCheckRunId : null,
+            reuse ? $"{prefix}:{row!.AnalysisRunId:N}" : null), token);
 
         if (row is null)
         {
