@@ -71,10 +71,20 @@ function Realtime(){
   const cache=useQueryClient()
   useEffect(()=>{
     const connection=new HubConnectionBuilder().withUrl('/hubs/analysis').withAutomaticReconnect().configureLogging(LogLevel.Warning).build()
-    connection.on('AnalysisProgress',({workspaceId,analysisId,status})=>{
+    connection.on('AnalysisProgress',({workspaceId,repositoryId,analysisId,status,progress})=>{
       void cache.invalidateQueries({queryKey:['analysis',workspaceId,analysisId]})
+      if(progress===10 || !isRunning(status)){
+        void cache.invalidateQueries({queryKey:['pulls',workspaceId,repositoryId]})
+        void cache.invalidateQueries({queryKey:['pull',workspaceId]})
+      }
+      if(progress===10){
+        void cache.invalidateQueries({queryKey:['analysis',workspaceId],predicate:query=>{
+          const previous=query.state.data as Analysis|undefined
+          return previous?.repositoryId===repositoryId && previous?.id!==analysisId && !previous?.supersededAtUtc
+        }})
+      }
       if (!isRunning(status)) {
-        for(const key of ['analyses','summary','trends','pull','graph'])
+        for(const key of ['analyses','summary','trends','graph'])
           void cache.invalidateQueries({queryKey:[key,workspaceId]})
       }
     })
@@ -268,7 +278,7 @@ function Report({user}:{user:User}) {
         {a.summary&&<Link className="button outline small" to={'/app/graph/'+id}><Network size={14}/> Graph</Link>}
       </>}/>
     {error&&<p className="field-error" role="alert">{actionError(error,'This run could not be updated. Refresh and try again.')}</p>}
-    {a.supersededAtUtc&&<p role="status">Superseded by a newer revision or policy. This report is historical.</p>}
+    {a.supersededAtUtc&&<HistoricalReport workspace={w.id} analysis={a}/>}
     <section className="report-banner">
       <Badge tone={a.status}>{a.status}</Badge>
       {risk&&<><Badge tone={risk.level}>{risk.level} risk</Badge>
@@ -285,6 +295,22 @@ function Report({user}:{user:User}) {
         <ReportEvidence key={id} a={a} workspace={w.id}/>
       </>}
   </div>
+}
+
+function HistoricalReport({workspace,analysis}:{workspace:string;analysis:Analysis}){
+  const current=useQuery({
+    queryKey:['pull',workspace,analysis.pullRequestId,'current'],
+    queryFn:()=>api.pullDetail(workspace,analysis.pullRequestId),
+    refetchInterval:30000,
+    refetchOnMount:'always',
+  })
+  const latest=current.isSuccess && !current.data.closedAtUtc && current.data.activeAnalysisId
+  return <p role="status">
+    This report is historical. The revision, policy or workflow evidence changed.{' '}
+    {latest && latest!==analysis.id
+      ? <Link className="text-link" to={'/app/analyses/'+latest}>View latest report</Link>
+      : current.isError && 'The latest report could not be loaded.'}
+  </p>
 }
 
 const findingGroups=[['ConfirmedViolation','Confirmed violations'],['PotentialImpact','Potential impacts'],['IncompleteVerification','Incomplete verification'],['Informational','Informational']] as const
@@ -334,7 +360,14 @@ function ReportEvidence({a,workspace}:{a:Analysis;workspace:string}){
     {fs.hasNextPage&&<button className="button outline" disabled={fs.isFetching} onClick={()=>void fs.fetchNextPage()}>Load more findings</button>}</section>
     <section className="panel">
     <h2>Regression tests</h2>{a.summary?.regressionStatus && <p>Trusted tests · {a.summary.regressionStatus}</p>}{tests.isPending?<Load text="Loading regression results"/>:tests.isError?<section role="alert"><Missing text="Regression results could not be loaded."/><button className="button outline" onClick={()=>void tests.refetch()}>Retry loading</button></section>:tests.data?.required.length?tests.data.required.map((t,i)=><div className="list-row" key={i}><Badge tone={t.status}>{t.status}</Badge><b>{t.job}</b><small>{t.reason}</small></div>):<Missing text="Not configured or not verified. No trusted job results are available."/>}
-    {tests.data?.verified.map(t=><div key={t.runId+'-'+t.jobId} className="list-row"><Badge tone={t.conclusion??'Unknown'}>{t.conclusion??'Unknown'}</Badge>{t.job}{t.artifact&&<small>{t.artifact.passed} passed · {t.artifact.failed} failed · {t.artifact.skipped} skipped</small>}</div>)}
+    {tests.data?.verified.some(t=>t.headSha!==a.headSha)&&<p role="alert">Test evidence for a different commit was excluded.</p>}
+    {tests.data?.verified.filter(t=>t.headSha===a.headSha).map(t=><div key={t.runId+'-'+t.jobId} className="list-row">
+      <Badge tone={t.conclusion??'Unknown'}>{t.conclusion??'Unknown'}</Badge>{t.job}
+      {t.artifact&&<small>{t.artifact.passed} passed · {t.artifact.failed} failed · {t.artifact.skipped} skipped</small>}
+      {a.repositoryFullName && t.runId>0 && t.attempt>0 &&
+        <a className="text-link" href={'https://github.com/'+a.repositoryFullName+'/actions/runs/'+t.runId+'/attempts/'+t.attempt}
+          target="_blank" rel="noreferrer">Run {t.runId} · attempt {t.attempt}</a>}
+    </div>)}
     <h2>API changes</h2>{changes.isPending?<Load text="Loading API changes"/>:changes.isError?<section role="alert"><Missing text="API changes could not be loaded."/><button className="button outline" onClick={()=>void changes.refetch()}>Retry loading</button></section>:changes.data?.changes?.length?changes.data.changes.map((c,i)=><div className="list-row" key={c.path+c.kind+i}><Badge tone={c.compatibility}>{c.compatibility}</Badge><code>{c.method} {c.route}</code><small>{c.explanation}</small></div>):<Missing text="No API contract changes returned."/>}
     <h2>Schema changes</h2>{schemas.isPending?<Load text="Loading schema changes"/>:schemas.isError?<section role="alert"><Missing text="Schema changes could not be loaded."/><button className="button outline" onClick={()=>void schemas.refetch()}>Retry loading</button></section>:schemas.data?.changes?.length?schemas.data.changes.map((c,i)=><div className="list-row" key={c.path+c.operation+i}><Badge tone={c.operation}>{c.operation}</Badge><code>{c.table}.{c.column}</code><small>{c.explanation}</small></div>):<Missing text="No supported schema changes returned."/>}</section></div><section className="panel">
     <CoverageDetails analysis={a}/></section>

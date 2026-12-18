@@ -47,6 +47,10 @@ The workspace uses the available width beside the sidebar. On the Pull requests 
 - **Latest report** can be used with Details closed. DevShield fetches the current pull request on demand, checks its head revision and open state, then routes to the associated analysis. If there is no analysis, the panel explains why the link is unavailable.
 - **Analyze** queues an analysis and opens its report.
 
+The workflow can replace a report without changing the PR head. Expanded cards refresh their details on analysis start and finish, and poll every 15 seconds while visible as a fallback. A normal click on **Latest report** checks the active analysis again. A historical report retains its original evidence and links to the open PR's latest report when available.
+
+Verified jobs link to the exact GitHub Actions run and attempt. The report excludes results whose commit differs from the report head and warns about the mismatch. The **Automatic sync** panel shows signed events accepted by DevShield. Delivery processing and analysis use separate background jobs, so a processed event can have a queued report.
+
 See [responsive layout tests](../codex-evidence/04-test/pull-request-design.md).
 
 ## Verification

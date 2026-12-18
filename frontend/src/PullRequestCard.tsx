@@ -16,6 +16,9 @@ export default function PullRequestCard({ pull, workspace, repoName }: Props) {
     queryKey: ['pull', workspace, pull.id, pull.headSha],
     queryFn: () => api.pullDetail(workspace, pull.id),
     enabled: expanded,
+    // A completed workflow can replace the active report without changing the head.
+    refetchInterval: expanded ? 15000 : false,
+    refetchOnMount: 'always',
   })
   const analyze = useMutation({
     mutationFn: () => api.analyze(workspace, pull.id),
@@ -41,7 +44,7 @@ export default function PullRequestCard({ pull, workspace, repoName }: Props) {
     },
   })
   const detail = info.data
-  const loading = info.isPending || info.isFetching
+  const loading = info.isPending
   const reportId = expanded && !loading && info.isSuccess && isCurrent(detail) && detail?.activeAnalysisId
   const reportLabel = <><FileText size={17} aria-hidden="true"/>Latest report</>
 
@@ -70,7 +73,11 @@ export default function PullRequestCard({ pull, workspace, repoName }: Props) {
         {repoName && <a className="button outline" href={'https://github.com/' + repoName + '/pull/' + pull.number}
           target="_blank" rel="noreferrer">View on GitHub <ExternalLink size={16} aria-hidden="true"/></a>}
         {reportId
-          ? <Link className="button pr-report" to={'/app/analyses/' + reportId}>{reportLabel}</Link>
+          ? <Link className="button pr-report" to={'/app/analyses/' + reportId} onClick={event=>{
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            if (!latest.isPending) openLatest()
+          }}>{latest.isPending ? 'Checking…' : reportLabel}</Link>
           : <button className="button pr-report" disabled={latest.isPending || (expanded && !info.isError)}
               onClick={openLatest}>{latest.isPending ? 'Checking…' : reportLabel}</button>}
         <button className="button primary" disabled={analyze.isPending} onClick={() => analyze.mutate()}>

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-async function openPulls(page: Page, report: string | null) {
+async function openPulls(page: Page, report: string | null | (()=>string)) {
   const pull = { id: 'p', number: 42, title: 'Recover missed open pull requests through workspace owner sync', targetBranch: 'main', headSha: 'ae122c269876' }
   await page.route('**/hubs/**', route => route.abort())
   await page.route('**/api/v1/**', route => {
@@ -10,7 +10,7 @@ async function openPulls(page: Page, report: string | null) {
     else if (path.endsWith('/repositories')) json = {items:[{ id:'r',fullName:'engineering/checkout-api',status:'Connected' }]}
     else if (path.endsWith('/webhooks')) json = { lastSuccess:'2026-12-15T00:00:00Z',recent:[{eventType:'push',createdAtUtc:'2026-12-15T00:00:00Z',processedAtUtc:'2026-12-15T00:00:00Z'}] }
     else if (path.endsWith('/pull-requests')) json = [pull]
-    else if (path.endsWith('/pull-requests/p')) json = {...pull,baseSha:'914b6f4d9123',activeAnalysisId:report,closedAtUtc:null}
+    else if (path.endsWith('/pull-requests/p')) json = {...pull,baseSha:'914b6f4d9123',activeAnalysisId:typeof report==='function'?report():report,closedAtUtc:null}
     else if (path.endsWith('/analyse') && route.request().method() === 'POST') json = {id:'new-run'}
     else if (path.includes('/analyses/')) json = {id:path.split('/').at(-1),status:'Queued',progress:0,baseSha:'914b6f4d9',headSha:pull.headSha}
     else json = []
@@ -19,6 +19,21 @@ async function openPulls(page: Page, report: string | null) {
   await page.goto('/app/pull-requests')
   await expect(page.getByRole('heading',{name:/Recover missed/})).toBeVisible()
 }
+
+test('an expanded card follows same-head workflow changes even without SignalR', async ({page})=>{
+  await page.clock.install()
+  let current='waiting'
+  await openPulls(page,()=>current)
+  await page.getByRole('button',{name:'Details'}).click()
+  const report=page.getByRole('link',{name:'Latest report'})
+  await expect(report).toHaveAttribute('href','/app/analyses/waiting')
+  current='processed'
+  await page.clock.fastForward(16000)
+  await expect(report).toHaveAttribute('href','/app/analyses/processed')
+  current='newer'
+  await report.click()
+  await expect(page).toHaveURL(/\/app\/analyses\/newer$/)
+})
 
 test('wide PR cards keep actions together and details in a separate dropdown', async ({page}) => {
   await page.setViewportSize({width:1920,height:900})

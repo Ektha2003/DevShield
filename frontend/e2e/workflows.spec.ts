@@ -141,6 +141,27 @@ test('graph search and impact filters keep intermediate nodes and theme labels r
   await expect(label).toHaveCSS('color','rgb(230, 234, 242)')
 })
 
+test('historical webhook reports lead to the current report and exact verified workflow attempt',async({page})=>{
+  const common={repositoryFullName:repository.fullName,repositoryId:repo,pullRequestId:pull,headSha:'abc123',baseSha:'def456',summary:null}
+  await workspace(page,(route,path)=>{
+    if(path.endsWith('/waiting'))return route.fulfill({json:{...common,id:'waiting',status:'Cancelled',supersededAtUtc:'2026-12-18T11:00:00Z'}})
+    if(path.endsWith('/pull-requests/'+pull))return route.fulfill({json:{...common,id:pull,activeAnalysisId:'verified',closedAtUtc:null}})
+    if(path.endsWith('/verified'))return route.fulfill({json:{...common,id:'verified',status:'Partial',checkConclusion:'Neutral'}})
+    if(path.endsWith('/regression-results'))return route.fulfill({json:{required:[],verified:path.includes('/verified/')?
+      [{job:'Checkout',jobId:17,runId:123,attempt:2,headSha:common.headSha,conclusion:'Success'},
+       {job:'Stale',jobId:18,runId:456,attempt:1,headSha:'another',conclusion:'Success'}]:[]}})
+    if(path.endsWith('/findings')||path.endsWith('/repositories'))return route.fulfill({json:empty})
+    return route.fulfill({json:{changes:[]}})
+  })
+  await page.goto('/app/analyses/waiting')
+  await expect(page.getByText(/This report is historical/)).toBeVisible()
+  await page.getByRole('link',{name:'View latest report'}).click()
+  await expect(page).toHaveURL(/\/app\/analyses\/verified$/)
+  await expect(page.getByRole('link',{name:'Run 123 · attempt 2'})).toHaveAttribute('href','https://github.com/qa/checkout/actions/runs/123/attempts/2')
+  await expect(page.getByRole('link',{name:/Run 456/})).toHaveCount(0)
+  await expect(page.getByText('Test evidence for a different commit was excluded.')).toBeVisible()
+})
+
 test('completed report refreshes a pending GitHub publication without reloading',async({page})=>{
   let reads=0
   await workspace(page,async(route,path)=>{
