@@ -127,7 +127,11 @@ function RepositoryDetail({user}:{user:User}){
       </div>
     }/>
     {scan.isError&&<p role="alert">{actionError(scan.error,'Scan could not be queued.')}</p>}
-    {scan.data&&<p role="status">Scan request accepted for {scan.data.commitSha.slice(0,9)}.</p>}
+    {scan.data&&<p role="status">
+      {['Completed','Partial'].includes(scan.data.status)
+        ? `No new commit. Reusing the ${scan.data.status.toLowerCase()} scan for ${scan.data.commitSha.slice(0,9)}.`
+        : `Scan request accepted for ${scan.data.commitSha.slice(0,9)}.`}
+    </p>}
     {disconnect.isError&&<p role="alert">Repository could not be disconnected.</p>}
     <section className="panel scan-history"><h2>Recent scans</h2>
       {scans.isError?<Missing text="Scan history could not be loaded."/>:scans.isPending?<Load text="Loading scans"/>:

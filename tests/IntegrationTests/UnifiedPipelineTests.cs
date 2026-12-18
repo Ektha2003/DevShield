@@ -245,6 +245,42 @@ public sealed class UnifiedPipelineTests
     }
 
     [PostgreSqlFact]
+    public async Task PilotPublishesOnlyTheSelectedWorkspaceConnectionEvenWithTheGlobalDefaultOff()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var scope = fixture.CreateScope(checks: false);
+        var queued = (await Request(fixture, scope))!;
+        var pilot = queued.RepositoryId.ToString();
+        await using var worker = fixture.CreateScope(checks: false, pilot: pilot);
+        await worker.Processor.ProcessAsync(queued.Id, default);
+        Assert.Equal("Published", (await Result(worker, fixture, queued.Id))!.CheckState);
+        Assert.Equal(new[] { "in_progress", "completed" }, fixture.Remote.Checks.Select(check => check.Status));
+
+        // Same upstream number and SHA, different workspace and connection.
+        await using var other = await Fixture.CreateAsync();
+        await using var excluded = other.CreateScope(checks: true, pilot: pilot);
+        var id = (await Request(other, excluded))!.Id;
+        await excluded.Processor.ProcessAsync(id, default);
+        Assert.Equal("Disabled", (await Result(excluded, other, id))!.CheckState);
+        Assert.False(await excluded.Publisher.PublishOnceAsync(id, 501, 1, Base, Head, default));
+        Assert.Empty(other.Remote.Checks);
+    }
+
+    [PostgreSqlFact]
+    public async Task InvalidPilotCannotFallBackToGlobalPublishing()
+    {
+        foreach (var invalid in new[] { "", "501", "fixture/shop", Guid.Empty.ToString() })
+        {
+            await using var fixture = await Fixture.CreateAsync();
+            await using var worker = fixture.CreateScope(checks: true, pilot: invalid);
+            var id = (await Request(fixture, worker))!.Id;
+            await worker.Processor.ProcessAsync(id, default);
+            Assert.Equal("Disabled", (await Result(worker, fixture, id))!.CheckState);
+            Assert.Empty(fixture.Remote.Checks);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task OneTimePublicationRejectsReportsWithoutApprovedIntent()
     {
         await using var fixture = await Fixture.CreateAsync(seedIntent: false);
@@ -356,7 +392,7 @@ public sealed class UnifiedPipelineTests
                 workspace.Id, user.Id, pull.Id);
         }
 
-        public Services CreateScope(bool checks = true)
+        public Services CreateScope(bool checks = true, string? pilot = null)
         {
             var scope = container.CreateAsyncScope();
             var database = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -366,7 +402,11 @@ public sealed class UnifiedPipelineTests
             var ripple = new RippleEngine(new RippleSnapshotReader(database, Remote, Remote, new ScanLimits(),
                 new TypeScriptIndexer(null)), Remote);
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-                { ["GitHub:PublicOrigin"] = "https://devshield.example.com", ["Checks:Enabled"] = checks.ToString() }).Build();
+                {
+                    ["GitHub:PublicOrigin"] = "https://devshield.example.com",
+                    ["Checks:Enabled"] = checks.ToString(),
+                    ["Checks:AutomaticRepositoryId"] = pilot
+                }).Build();
             var publisher = new PipelineCheckPublisher(database, Remote, Remote, configuration, Clock,
                 NullLogger<PipelineCheckPublisher>.Instance);
             var processor = new PipelineProcessor(database, Remote, new IntentEvaluator(), ripple, queue, publisher,

@@ -22,6 +22,15 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
     public Task<List<Guid>> DueAsync(CancellationToken token) => Pending(time.GetUtcNow()).AsNoTracking()
         .OrderBy(run => run.UpdatedAtUtc).ThenBy(run => run.Id).Select(run => run.Id).Take(12).ToListAsync(token);
 
+    // A configured pilot replaces the global default. Use the workspace-owned connection
+    // ID so another installation of the same GitHub repository cannot opt itself in.
+    private bool CanPublish(Guid repositoryId)
+    {
+        var pilot = configuration["Checks:AutomaticRepositoryId"];
+        if (pilot is null) return configuration.GetValue("Checks:Enabled", true);
+        return Guid.TryParseExact(pilot, "D", out var selected) && selected != Guid.Empty && selected == repositoryId;
+    }
+
     // Operator-only command. Never enqueue a general retry or start the background workers.
     public async Task<bool> PublishOnceAsync(Guid id, long githubRepositoryId, int number, string baseSha,
         string headSha, CancellationToken token)
@@ -38,7 +47,7 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
                 i.RepositoryId == r.RepositoryId && i.PullRequestId == r.PullRequestId &&
                 i.Status == IntentStatus.Active && i.ApprovedByUserId != null && i.ApprovedAtUtc != null));
         var repository = await candidate.Select(r => (Guid?)r.RepositoryId).SingleOrDefaultAsync(token);
-        if (repository is null) return false;
+        if (repository is null || !CanPublish(repository.Value)) return false;
 
         await using var transaction = await database.Database.BeginTransactionAsync(token);
         await IntegrationLocks.LockAsync(database, IntentRunQueue.Key(repository.Value), token);
@@ -90,7 +99,7 @@ public sealed class PipelineCheckPublisher(ApplicationDbContext database, IGitHu
         {
             run.CheckState = "Superseded";
         }
-        else if (!configuration.GetValue("Checks:Enabled", true) || ReportOrigin() is not { } origin)
+        else if (!CanPublish(run.RepositoryId) || ReportOrigin() is not { } origin)
         {
             run.CheckState = "Disabled";
         }

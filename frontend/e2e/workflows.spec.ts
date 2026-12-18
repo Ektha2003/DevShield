@@ -202,6 +202,37 @@ test('configuration rules include a JSON pointer',async({page})=>{
   await expect.poll(()=>submitted).toMatchObject({rule:{type:'ProtectedConfiguration',selector:'/checkout/mode',path:'settings.json'}})
 })
 
+test('owners can revalidate a single connection without disconnecting', async ({page})=>{
+  const writes:unknown[]=[]
+  await workspace(page,(route,path)=>{
+    if(route.request().method()!=='GET'){
+      writes.push([route.request().method(),path,route.request().postDataJSON()])
+      return route.fulfill({json:repository})
+    }
+    if(path.endsWith('/github/installations'))return route.fulfill({json:[{id:'verified',accountLogin:'qa',suspended:false}]})
+    if(path.endsWith('/verified/repositories'))return route.fulfill({json:[{...repository,id:123}]})
+    return route.fulfill({json:{items:[repository],nextCursor:null}})
+  })
+  await page.goto('/app/repositories')
+  await page.getByRole('button',{name:'Refresh connection'}).click()
+  await expect(page.getByText('GitHub connection verified for qa/checkout.')).toBeVisible()
+  expect(writes).toEqual([['POST','/api/v1/repositories',{workspaceId:w,installationId:'verified',gitHubRepositoryId:123}]])
+})
+
+test('a repeated scan explains why a previous partial snapshot is reused', async ({page})=>{
+  const existing = {id:'previous',status:'Partial',progress:100,commitSha:'abc123456789',createdAtUtc:'2026-12-11T03:00:00Z'}
+  await workspace(page,(route,path)=>{
+    if(path.endsWith('/scan'))return route.fulfill({status:202,json:existing})
+    if(path.endsWith('/scans'))return route.fulfill({json:{items:[existing],nextCursor:null}})
+    if(path.endsWith('/endpoints')||path.endsWith('/files'))return route.fulfill({json:{scanId:existing.id,page:empty}})
+    return route.fulfill({json:repository})
+  })
+  await page.goto('/app/repositories/'+repo)
+  await page.getByRole('button',{name:'Scan',exact:true}).click()
+  await expect(page.getByText('No new commit. Reusing the partial scan for abc123456.')).toBeVisible()
+  await expect(page.getByRole('progressbar')).toHaveCount(1)
+})
+
 test('repository actions stay together and scan bars follow the API on desktop and mobile', async ({page})=>{
   const completed = {id:'previous', status:'Completed', progress:100, commitSha:'abc123456789', createdAtUtc:'2026-12-11T03:00:00Z'}
   const current = {...completed, id:'latest', status:'Running', progress:42, commitSha:'def456789012'}
@@ -221,6 +252,7 @@ test('repository actions stay together and scan bars follow the API on desktop a
   const disconnect = actions.getByRole('button',{name:'Disconnect'})
   await expect(page.getByRole('progressbar',{name:/abc123456/})).toHaveJSProperty('value',100)
   await scan.click()
+  await expect(page.getByText('Scan request accepted for def456789.')).toBeVisible()
   await expect(page.getByRole('progressbar',{name:/def456789/})).toHaveJSProperty('value',42)
   await expect(page.getByText('Running',{exact:true})).toBeVisible()
   for (const width of [1440, 768, 375, 320]) {

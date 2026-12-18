@@ -29,6 +29,7 @@ The combined risk is the highest contributing level. The levels are Low, Medium,
 | `Risk__PotentialCeiling` | `High` |
 | `Risk__IncompleteFloor` | `Medium` |
 | `Checks__Enabled` | `true` |
+| `Checks__AutomaticRepositoryId` | Optional exclusive DevShield repository UUID. Leave unset to use the global default. |
 | `GitHub__PublicOrigin` | Set to the public HTTPS origin to enable report links and Check Runs. |
 
 The check is named **DevShield** and is published by the installed GitHub App. A clean complete run yields `success`. Advisory findings or CodeRipple coverage gaps yield `neutral` when required IntentLock verification passes. Unoverridden confirmed IntentLock findings or incomplete required verification yield `failure`. Cancelled runs use `cancelled` when the revision is still current. The check shows counts by evidence category, an engine and severity breakdown, up to 20 head-side diff annotations for confirmed scope or protected-path findings, and an authenticated report URL.
@@ -36,6 +37,12 @@ The check is named **DevShield** and is published by the installed GitHub App. A
 GitHub checks attach to commits. Once DevShield knows that distinct open PRs share a head in the repository, it publishes a generic failure for that head. Use distinct head commits and retry the remaining PR after resolving the ambiguity. GitHub retains annotations from earlier evaluations of the same check. Use the linked report for the current finding list.
 
 A GitHub repository administrator can require **DevShield** through a branch rule or ruleset after the App has published it. Select the installed DevShield App as the expected source. Use strict status checks when the base must be current. GitHub accepts `success`, `neutral`, and `skipped` for required checks, so DevShield uses failure for incomplete required verification. [GitHub protected branches and required status checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) · [GitHub Check Runs API](https://docs.github.com/en/rest/checks/runs)
+
+### Restrict publishing to one connection
+
+Keep `Checks__Enabled=false` in the production API environment. To opt in a single repository, set `Checks__AutomaticRepositoryId` to the internal UUID from its workspace repository detail URL after verifying the installation and GitHub repository ID. Back up the Compose override, validate the configuration and recreate only the API. A configured selector replaces the global default. Empty or invalid values deny all publishing. The one-time command additionally requires its explicit enable switch and respects the same restriction.
+
+Only new or pending reports are eligible. Recheck the head SHA and GitHub report link after analysis. To stop future publication, remove the selector with the global switch still off and recreate the API. Existing checks remain on GitHub.
 
 ## Trusted regression evidence
 
