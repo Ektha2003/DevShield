@@ -32,6 +32,6 @@
 | Public homepage | Wider layout, larger type, responsive example report and visible mobile navigation. [Test evidence](../codex-evidence/04-test/homepage.md). |
 | Repository details | Grouped Scan and Disconnect and added native progress bars. [Verified on localhost and in Playwright](../codex-evidence/04-test/repository-details.md). Manual VPS release pending. |
 | Review and submission | Pending |
-| Manual VPS deployment | [Production migration, owner rotation, public HTTPS, private App activation and demo analysis verified](../codex-evidence/07-ship/manual-vps.md). Four trusted tests passed. Two CodeRipple gaps remain. Instance-wide publishing stays off. One-time publication and certificate renewal verification pending. |
+| Manual VPS deployment | [Production migration, owner rotation, public HTTPS, private App activation, demo analysis and single Check Run verified](../codex-evidence/07-ship/manual-vps.md). Four trusted tests passed. Two CodeRipple gaps yielded a neutral check. Instance-wide publishing stays off. Certificate renewal verification pending. |
 
 The backend foundation was authorized by the implementation request. The [detailed planning package](planning/README.md) governs review of the broader MVP scope. Open external inputs include GitHub application registration and demo repositories, DNS, VPS and off-host backup destination.
