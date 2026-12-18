@@ -30,7 +30,8 @@
 | Core verification | [Signed deliveries, trusted demo v3 and coverage](remaining-issues-resolution.md) verified. Two revision-specific C# gaps remain. [Tests](../codex-evidence/04-test/core-verification.md). |
 | Workspace and pull request layout | Wider pages, larger labels and a horizontal Details dropdown. [Browser checks and UI evidence](../codex-evidence/04-test/pull-request-design.md). |
 | Public homepage | Wider layout, larger type, responsive example report and visible mobile navigation. [Test evidence](../codex-evidence/04-test/homepage.md). |
-| Repository details | Grouped Scan and Disconnect and added native progress bars. [Verified on localhost and in Playwright](../codex-evidence/04-test/repository-details.md). Manual VPS release pending. |
+| Repository details | Grouped Scan and Disconnect and added native progress bars. [Verified on localhost and in Playwright](../codex-evidence/04-test/repository-details.md). Production assets verified. |
+| Automatic VPS releases | [Main-only GitHub Actions deployment](../codex-evidence/08-automate/production-releases.md) passed with PostgreSQL backup and HTTPS probes. Recovery tested in isolation. Off-host backup and a complete database restore drill remain open. |
 | Review and submission | Pending |
 | Manual VPS deployment | [Production migration, owner rotation, public HTTPS, private App activation, demo analysis and single Check Run verified](../codex-evidence/07-ship/manual-vps.md). Four trusted tests passed. Two CodeRipple gaps yielded a neutral check. Instance-wide publishing stays off. Certificate renewal verification pending. |
 

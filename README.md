@@ -2,6 +2,10 @@
 
 DevShield analyzes what a pull request is allowed to change and what else the change may affect. IntentLock verifies approved intent and policy. CodeRipple traces dependencies and evaluates compatibility.
 
+## Production releases
+
+The [release workflow](.github/workflows/release.yml) tests changes on `fix/bugs` and `main`. Only qualifying pushes to `main` or a manual run on `main` can deploy to the VPS. Each cutover requires a verified backup and checks the live API, SPA and assets. See the [production release and rollback guide](docs/production-releases.md) for recovery commands and schema restrictions.
+
 The local foundation includes a React, TypeScript and Vite frontend and the .NET 10 backend. See the [frontend implementation notes](docs/frontend-implementation.md) for current views, API coverage and known UI gaps, and the [backend schema and setup guide](docs/backend-foundation.md) for migrations, API and worker configuration. The [detailed architecture and MVP proposal](docs/planning/README.md) records the broader product scope.
 
 ## Register an intent
